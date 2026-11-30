@@ -21,7 +21,7 @@
             padding: 0.75rem 1rem; border-radius: 0.5rem; border: 1px solid var(--brand-border, #334155);
             display: inline-block; color: #38bdf8; margin-bottom: 1rem; max-width: 100%; overflow-x: auto;
         }
-        .doc-h3 { font-family: 'Space Grotesk', sans-serif; font-size: 1.15rem; font-weight: 600; color: #f1f5f9; margin: 2.5rem 0 0.75rem; }
+        .doc-h3 { font-family: 'Space Grotesk', sans-serif; font-size: 1.15rem; font-weight: 600; color: #f1f5f9; margin: 2.5rem 0 0.75rem; cursor: auto;}
         .doc-note { color: #94a3b8; font-size: 0.9rem; line-height: 1.6; margin: 0 0 1rem; }
         .doc-table-wrap { overflow-x: auto; border: 1px solid var(--brand-border, #334155); border-radius: 0.5rem; }
         .doc-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; min-width: 640px; }
@@ -29,7 +29,7 @@
         .doc-table th { color: #94a3b8; font-weight: 600; background: rgba(15, 23, 42, 0.7); white-space: nowrap; }
         .doc-table tr:last-child td { border-bottom: none; }
         .doc-table td { color: #cbd5e1; line-height: 1.55; }
-        .doc-table td:first-child, .doc-table td:nth-child(2) { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; white-space: nowrap; }
+        .doc-table td:first-child, .doc-table td:nth-child(2) { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; }
         .doc-table td:first-child { color: #38bdf8; }
         .doc-table td:nth-child(2) { color: #a78bfa; }
         .doc-table code, .doc-note code { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: #fbbf24; }
@@ -52,7 +52,7 @@
                     VintHub <span class="gradient-text">REST API Reference</span>
                 </h1>
                 <p class="hero-subtitle">
-                    Two read-only JSON endpoints: consolidated intelligence for a single CVE, and the CVE news feed for a single day.
+                    Four read-only JSON endpoints: consolidated intelligence for a single CVE, the CVE news feed for a single day, and ID lookups that map EUVD and GitHub advisory (GHSA) IDs to their CVE.
                 </p>
             </div>
         </section>
@@ -67,25 +67,35 @@
                 <div class="doc-table-wrap">
                     <table class="doc-table" style="min-width: 560px;">
                         <thead>
-                            <tr><th>Endpoint</th><th>Description</th><th>Purpose</th></tr>
+                            <tr><th style="width: 35%; cursor: auto;">Endpoint</th><th style="width: 20%; cursor: auto;">Description</th><th style="cursor: auto;">Purpose</th></tr>
                         </thead>
                         <tbody>
                             <tr>
-                                <td class="overview-links"><a href="#cve-endpoint">GET cve.vinthub.io/{year}/{cve_id}</a></td>
-                                <td style="font-family: inherit; white-space: normal;">CVE Intelligence Lookup API</td>
+                                <td class="overview-links"><a href="#cve-endpoint">https://cve.vinthub.io/{year}/{cve_id}</a></td>
+                                <td style="font-family: inherit; white-space: normal;">CVE Intelligence API</td>
                                 <td style="font-family: inherit; white-space: normal;">Full intelligence record for one CVE: scores, SSVC, BOD SLA, KEV status, PoCs, CWEs, CAPECs, references and news.</td>
                             </tr>
                             <tr>
-                                <td class="overview-links"><a href="#news-endpoint">GET news.vinthub.io/{year}/{month}/{date}</a></td>
-                                 <td style="font-family: inherit; white-space: normal;">Daily Threat News Feed API</td>
+                                <td class="overview-links"><a href="#news-endpoint">https://news.vinthub.io/{year}/{month}/{date}</a></td>
+                                 <td style="font-family: inherit; white-space: normal;">Daily CVE News Feed API</td>
                                 <td style="font-family: inherit; white-space: normal;">All CVEs that appeared in the news on a given day, with the articles that mention them.</td>
+                            </tr>
+                            <tr>
+                                <td class="overview-links"><a href="#euvd-endpoint">https://euvd.vinthub.io/{year}/{euvd_id}</a></td>
+                                <td style="font-family: inherit; white-space: normal;">EUVD to CVE Mapping API</td>
+                                <td style="font-family: inherit; white-space: normal;">Resolves an EU Vulnerability Database ID to its CVE ID.</td>
+                            </tr>
+                            <tr>
+                                <td class="overview-links"><a href="#ghsa-endpoint">https://ghsa.vinthub.io/{prefix}/{ghsa_id}</a></td>
+                                <td style="font-family: inherit; white-space: normal;">GHSA to CVE Mapping API</td>
+                                <td style="font-family: inherit; white-space: normal;">Resolves a GitHub Security Advisory ID to its CVE ID.</td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
 
                 <p class="doc-note" style="margin-top: 1rem;">
-                    Both endpoints are plain <code>GET</code> requests that return <code>application/json; charset=utf-8</code>.
+                    All endpoints are plain <code>GET</code> requests that return <code>application/json; charset=utf-8</code>.
                 </p>
             </div>
         </section>
@@ -95,7 +105,7 @@
             <div class="section-container" style="padding-top: 4rem;">
 
                 <div class="section-header-center" style="text-align: left; margin-bottom: 2rem; max-width: 100%;">
-                    <h2 class="section-title" style="margin-top: 0.5rem;">CVE Intelligence Lookup API</h2>
+                    <h2 class="section-title" style="margin-top: 0.5rem;">CVE Intelligence API</h2>
                 </div>
 
                 <div class="api-flex">
@@ -111,7 +121,7 @@
                         <div class="doc-h3" style="margin-top: 1.5rem;">Path parameters</div>
                         <div class="doc-table-wrap">
                             <table class="doc-table" style="min-width: 420px;">
-                                <thead><tr><th>Name</th><th>Type</th><th>Description</th></tr></thead>
+                                <thead><tr><th style="width: 20%; cursor: auto;">Name</th><th style="width: 15%; cursor: auto;">Type</th><th style="cursor: auto;">Description</th></tr></thead>
                                 <tbody>
                                     <tr><td>year</td><td>string</td><td>Four-digit year from the CVE ID, e.g. <code>2026</code>.</td></tr>
                                     <tr><td>cve_id</td><td>string</td><td>Full CVE ID in upper case, e.g. <code>CVE-2026-123890</code>. The year in the path must match the year in the ID.</td></tr>
@@ -246,7 +256,7 @@ print(<span class="c-emerald">&quot;PoCs found:&quot;</span>, len(data[<span cla
                 </p>
                 <div class="doc-table-wrap">
                     <table class="doc-table">
-                        <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
+                        <thead><tr><th style="width: 20%; cursor: auto;">Field</th><th style="width: 20%;  cursor: auto;">Type</th><th style="cursor: auto;">Description</th></tr></thead>
                         <tbody>
                             <tr><td>cve_id</td><td>string</td><td>The CVE identifier.</td></tr>
                             <tr><td>status</td><td>string</td><td>Record state, e.g. <code>PUBLISHED</code>.</td></tr>
@@ -285,7 +295,7 @@ print(<span class="c-emerald">&quot;PoCs found:&quot;</span>, len(data[<span cla
             <div class="section-container" style="padding-top: 4rem;">
 
                 <div class="section-header-center" style="text-align: left; margin-bottom: 2rem; max-width: 100%;">
-                    <h2 class="section-title" style="margin-top: 0.5rem;">Daily Threat News Feed API</h2>
+                    <h2 class="section-title" style="margin-top: 0.5rem;">Daily CVE News Feed API</h2>
                 </div>
 
                 <div class="api-flex">
@@ -301,7 +311,7 @@ print(<span class="c-emerald">&quot;PoCs found:&quot;</span>, len(data[<span cla
                         <div class="doc-h3" style="margin-top: 1.5rem;">Path parameters</div>
                         <div class="doc-table-wrap">
                             <table class="doc-table" style="min-width: 420px;">
-                                <thead><tr><th>Name</th><th>Type</th><th>Description</th></tr></thead>
+                                <thead><tr><th style="width: 20%; cursor: auto;">Name</th><th style="width: 15%; cursor: auto;">Type</th><th style="cursor: auto;">Description</th></tr></thead>
                                 <tbody>
                                     <tr><td>year</td><td>string</td><td>Four-digit year, e.g. <code>2026</code>.</td></tr>
                                     <tr><td>month</td><td>string</td><td>Two-digit month with a leading zero, e.g. <code>10</code> or <code>03</code>.</td></tr>
@@ -392,7 +402,7 @@ response.raise_for_status()
                 </p>
                 <div class="doc-table-wrap">
                     <table class="doc-table" style="min-width: 560px;">
-                        <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
+                        <thead><tr><th style="width: 20%; cursor: auto;">Field</th><th style="width: 20%;  cursor: auto;">Type</th><th style="cursor: auto;">Description</th></tr></thead>
                         <tbody>
                             <tr><td>{cve_id}</td><td>array</td><td>Key is a CVE ID such as <code>CVE-2026-21589</code>. The value lists the articles published that day about this CVE. One article can appear under several CVE IDs.</td></tr>
                             <tr><td>{cve_id}[].title</td><td>string</td><td>Headline of the article.</td></tr>
@@ -407,6 +417,218 @@ response.raise_for_status()
             </div>
         </section>
 
+        <!-- API SECTION: EUVD TO CVE MAPPING API -->
+        <section id="euvd-endpoint" class="api-section" style="padding-top: 0; border-top: 1px solid rgba(51, 65, 85, 0.4);">
+            <div class="section-container" style="padding-top: 4rem;">
+
+                <div class="section-header-center" style="text-align: left; margin-bottom: 2rem; max-width: 100%;">
+                    <h2 class="section-title" style="margin-top: 0.5rem;">EUVD to CVE Mapping API</h2>
+                </div>
+
+                <div class="api-flex">
+
+                    <!-- Left Details -->
+                    <div class="api-left">
+                        <div class="endpoint-pill">GET https://euvd.vinthub.io/{year}/{euvd_id}</div>
+
+                        <p class="section-desc">
+                            Resolves an EUVD (EU Vulnerability Database) identifier to the CVE ID it corresponds to. The response is a tiny JSON object, so it is cheap to call in bulk.
+                        </p>
+
+                        <div class="doc-h3" style="margin-top: 1.5rem;">Path parameters</div>
+                        <div class="doc-table-wrap">
+                            <table class="doc-table" style="min-width: 420px;">
+                                <thead><tr><th style="width: 20%; cursor: auto;">Name</th><th style="width: 15%; cursor: auto;">Type</th><th style="cursor: auto;">Description</th></tr></thead>
+                                <tbody>
+                                    <tr><td>year</td><td>string</td><td>Four-digit year from the EUVD ID, e.g. <code>1999</code>.</td></tr>
+                                    <tr><td>euvd_id</td><td>string</td><td>Full EUVD ID in upper case, e.g. <code>EUVD-1999-0005</code>. The year in the path must match the year in the ID.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <ul style="margin-top: 1.5rem;">
+                            <li>
+                                <span class="check-circle">✓</span>
+                                <span><strong>Input:</strong> year (YYYY) and EUVD ID</span>
+                            </li>
+                            <li>
+                                <span class="check-circle">✓</span>
+                                <span><strong>Output:</strong> one JSON object mapping the EUVD ID to a CVE ID</span>
+                            </li>
+                            <li>
+                                <span class="check-circle">✓</span>
+                                <span><strong>Tip:</strong> feed the returned CVE ID into the <a href="#cve-endpoint" style="color: #38bdf8;">CVE Intelligence API</a> to get the full record</span>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <!-- Right Code Snippet Box -->
+                    <div class="api-right">
+
+                        <div class="code-header">
+                            <div class="code-tabs">
+                                <button onclick="docTab('euvd','curl')" id="tab-euvd-curl" class="tab-btn active">cURL</button>
+                                <button onclick="docTab('euvd','python')" id="tab-euvd-python" class="tab-btn">Python</button>
+                            </div>
+
+                            <button onclick="docCopy('euvd')" class="copy-btn">
+                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                <span id="copy-euvd-text">Copy</span>
+                            </button>
+                        </div>
+
+                        <div class="code-body">
+                            <pre id="code-euvd-curl"><code><span class="c-purple">curl</span> -X GET <span class="c-emerald">&quot;https://euvd.vinthub.io/1999/EUVD-1999-0005&quot;</span> \
+  -H <span class="c-amber">&quot;Accept: application/json&quot;</span></code></pre>
+
+                            <pre id="code-euvd-python" class="hidden"><code><span class="c-purple">import</span> requests
+
+euvd_id = <span class="c-emerald">&quot;EUVD-1999-0005&quot;</span>
+year = euvd_id.split(<span class="c-emerald">&quot;-&quot;</span>)[<span class="c-purple">1</span>]
+
+response = requests.get(<span class="c-emerald">f&quot;https://euvd.vinthub.io/{year}/{euvd_id}&quot;</span>, timeout=<span class="c-purple">10</span>)
+response.raise_for_status()
+
+cve_id = response.json()[euvd_id]
+print(<span class="c-emerald">f&quot;{euvd_id} -> {cve_id}&quot;</span>)</code></pre>
+                        </div>
+
+                        <div class="json-sample">
+                            <div class="json-sample-title">SAMPLE JSON RESPONSE:</div>
+                            <div class="json-sample-content custom-scrollbar"><code><span class="c-blue">{</span>
+  <span class="c-emerald">&quot;EUVD-1999-0005&quot;</span>: <span class="c-amber">&quot;CVE-1999-0005&quot;</span>
+<span class="c-blue">}</span></code></div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- Response field reference -->
+                <h3 class="doc-h3">Response fields</h3>
+                <p class="doc-note">
+                    The response is a single JSON object with exactly one key: the EUVD ID you requested.
+                </p>
+                <div class="doc-table-wrap">
+                    <table class="doc-table" style="min-width: 560px;">
+                        <thead><tr><th style="width: 20%; cursor: auto;">Field</th><th style="width: 20%;  cursor: auto;">Type</th><th style="cursor: auto;">Description</th></tr></thead>
+                        <tbody>
+                            <tr><td>{euvd_id}</td><td>string</td><td>Key is the requested EUVD ID, e.g. <code>EUVD-1999-0005</code>. The value is the matching CVE ID, e.g. <code>CVE-1999-0005</code>.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p class="doc-note" style="margin-top: 1rem;">
+                    Read the value with the ID you sent, for example <code>data["EUVD-1999-0005"]</code>, rather than relying on key order.
+                </p>
+
+            </div>
+        </section>
+
+        <!-- API SECTION: GHSA TO CVE MAPPING API -->
+        <section id="ghsa-endpoint" class="api-section" style="padding-top: 0; border-top: 1px solid rgba(51, 65, 85, 0.4);">
+            <div class="section-container" style="padding-top: 4rem;">
+
+                <div class="section-header-center" style="text-align: left; margin-bottom: 2rem; max-width: 100%;">
+                    <h2 class="section-title" style="margin-top: 0.5rem;">GHSA to CVE Mapping API</h2>
+                </div>
+
+                <div class="api-flex">
+
+                    <!-- Left Details -->
+                    <div class="api-left">
+                        <div class="endpoint-pill">GET https://ghsa.vinthub.io/{prefix}/{ghsa_id}</div>
+
+                        <p class="section-desc">
+                            Resolves a GitHub Security Advisory (GHSA) identifier to the CVE ID it corresponds to. The response is a tiny JSON object, so it is cheap to call in bulk.
+                        </p>
+
+                        <div class="doc-h3" style="margin-top: 1.5rem;">Path parameters</div>
+                        <div class="doc-table-wrap">
+                            <table class="doc-table" style="min-width: 420px;">
+                                <thead><tr><th style="width: 20%; cursor: auto;">Name</th><th style="width: 15%; cursor: auto;">Type</th><th style="cursor: auto;">Description</th></tr></thead>
+                                <tbody>
+                                    <tr><td>prefix</td><td>string</td><td>First three characters of the first block after <code>GHSA-</code>, e.g. <code>222</code> for <code>GHSA-2222-76gx-28mm</code>.</td></tr>
+                                    <tr><td>ghsa_id</td><td>string</td><td>Full GHSA ID in the form used by GitHub, e.g. <code>GHSA-2222-76gx-28mm</code>.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <ul style="margin-top: 1.5rem;">
+                            <li>
+                                <span class="check-circle">✓</span>
+                                <span><strong>Input:</strong> path prefix and GHSA ID</span>
+                            </li>
+                            <li>
+                                <span class="check-circle">✓</span>
+                                <span><strong>Output:</strong> one JSON object mapping the GHSA ID to a CVE ID</span>
+                            </li>
+                            <li>
+                                <span class="check-circle">✓</span>
+                                <span><strong>Tip:</strong> feed the returned CVE ID into the <a href="#cve-endpoint" style="color: #38bdf8;">CVE Intelligence API</a> to get the full record</span>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <!-- Right Code Snippet Box -->
+                    <div class="api-right">
+
+                        <div class="code-header">
+                            <div class="code-tabs">
+                                <button onclick="docTab('ghsa','curl')" id="tab-ghsa-curl" class="tab-btn active">cURL</button>
+                                <button onclick="docTab('ghsa','python')" id="tab-ghsa-python" class="tab-btn">Python</button>
+                            </div>
+
+                            <button onclick="docCopy('ghsa')" class="copy-btn">
+                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                <span id="copy-ghsa-text">Copy</span>
+                            </button>
+                        </div>
+
+                        <div class="code-body">
+                            <pre id="code-ghsa-curl"><code><span class="c-purple">curl</span> -X GET <span class="c-emerald">&quot;https://ghsa.vinthub.io/222/GHSA-2222-76gx-28mm&quot;</span> \
+  -H <span class="c-amber">&quot;Accept: application/json&quot;</span></code></pre>
+
+                            <pre id="code-ghsa-python" class="hidden"><code><span class="c-purple">import</span> requests
+
+ghsa_id = <span class="c-emerald">&quot;GHSA-2222-76gx-28mm&quot;</span>
+prefix = ghsa_id.split(<span class="c-emerald">&quot;-&quot;</span>)[<span class="c-purple">1</span>][:<span class="c-purple">3</span>]
+
+response = requests.get(<span class="c-emerald">f&quot;https://ghsa.vinthub.io/{prefix}/{ghsa_id}&quot;</span>, timeout=<span class="c-purple">10</span>)
+response.raise_for_status()
+
+cve_id = response.json()[ghsa_id]
+print(<span class="c-emerald">f&quot;{ghsa_id} -> {cve_id}&quot;</span>)</code></pre>
+                        </div>
+
+                        <div class="json-sample">
+                            <div class="json-sample-title">SAMPLE JSON RESPONSE:</div>
+                            <div class="json-sample-content custom-scrollbar"><code><span class="c-blue">{</span>
+  <span class="c-emerald">&quot;GHSA-2222-76gx-28mm&quot;</span>: <span class="c-amber">&quot;CVE-2021-45441&quot;</span>
+<span class="c-blue">}</span></code></div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- Response field reference -->
+                <h3 class="doc-h3">Response fields</h3>
+                <p class="doc-note">
+                    The response is a single JSON object with exactly one key: the GHSA ID you requested.
+                </p>
+                <div class="doc-table-wrap">
+                    <table class="doc-table" style="min-width: 560px;">
+                        <thead><tr><th style="width: 20%; cursor: auto;">Field</th><th style="width: 20%;  cursor: auto;">Type</th><th style="cursor: auto;">Description</th></tr></thead>
+                        <tbody>
+                            <tr><td>{ghsa_id}</td><td>string</td><td>Key is the requested GHSA ID, e.g. <code>GHSA-2222-76gx-28mm</code>. The value is the matching CVE ID, e.g. <code>CVE-2021-45441</code>.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p class="doc-note" style="margin-top: 1rem;">
+                    Read the value with the ID you sent, for example <code>data["GHSA-2222-76gx-28mm"]</code>, rather than relying on key order.
+                </p>
+
+            </div>
+        </section>
+
     </main>
 
     <!-- DYNAMIC FOOTER CONTAINER -->
@@ -415,7 +637,7 @@ response.raise_for_status()
     <!-- External Script -->
     <script src="script.js"></script>
     <script>
-        // Tab switcher for the code snippet cards: group is 'cve' or 'news', lang is 'curl' or 'python'
+        // Tab switcher for the code snippet cards: group is 'cve', 'news', 'euvd' or 'ghsa', lang is 'curl' or 'python'
         function docTab(group, lang) {
             ['curl', 'python'].forEach(function (t) {
                 var tabEl = document.getElementById('tab-' + group + '-' + t);
