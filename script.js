@@ -196,7 +196,7 @@ function executeAnalysis() {
         return;
     }
 
-    window.open('search.html#' + uniqueCves.join(','), '_blank');
+    window.location.href = 'search.html#' + uniqueCves.join(',');
 }
 
 function clearSearchInput() {
@@ -998,6 +998,45 @@ window.addEventListener('resize', () => {
     }
 });
 
+function getAlternativeIdsHtml(data) {
+    const euvdSet = new Set();
+    const ghsaSet = new Set();
+
+    const formatGhsa = (id) => {
+        const parts = id.split('-');
+        const prefix = parts[0].toUpperCase();
+        const rest = parts.slice(1).join('-').toLowerCase();
+        return `${prefix}-${rest}`;
+    };
+
+    const scan = (val) => {
+        if (!val) return;
+        if (typeof val === 'string') {
+            (val.match(/EUVD-\d{4}-\d+/gi) || []).forEach(id => euvdSet.add(id.toUpperCase()));
+            (val.match(/GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}/gi) || []).forEach(id => ghsaSet.add(formatGhsa(id)));
+        } else if (Array.isArray(val)) {
+            val.forEach(scan);
+        } else if (typeof val === 'object') {
+            Object.values(val).forEach(scan);
+        }
+    };
+
+    [
+        data.euvd_id,
+        data.ghsa_id
+    ].forEach(scan);
+
+    const items = [];
+    euvdSet.forEach(id => {
+        items.push(`<div class="weakness-item"><a href="https://euvd.enisa.europa.eu/vulnerability/${encodeURIComponent(id)}" class="cwe-link" target="_blank" rel="noopener noreferrer">${id}</a></div>`);
+    });
+    ghsaSet.forEach(id => {
+        items.push(`<div class="weakness-item" ><a href="https://github.com/advisories/${encodeURIComponent(id)}" class="cwe-link" target="_blank" rel="noopener noreferrer" style="white-space: nowrap;">${id}</a></div>`);
+    });
+
+    return items.length > 0 ? items.join('') : 'N/A';
+}
+
 async function startDetailsAnalysis() {
     const hash = decodeURIComponent(window.location.hash.substring(1)).toUpperCase().replace(/[–—−‑‒―]/g, '-');
     const input = hash.match(/CVE-\d{4}-\d+/) ? hash : null;
@@ -1180,15 +1219,26 @@ async function startDetailsAnalysis() {
     let weaknessHtml = [];
     (data.cwe || []).forEach(c => {
         const id = c.id || c;
-        const desc = c.description || "";
-        weaknessHtml.push(`<div class="weakness-item"><a href="https://cwe.mitre.org/data/definitions/${id.replace('CWE-', '')}.html" class="cwe-link" target="_blank">${id}</a>${desc ? `<div class="weakness-desc">${desc}</div>` : ''}</div>`);
+        let desc = c.description || "";
+        if (String(desc).trim() === String(id).replace(/^(?:CWE|CAPEC)-/i, '').trim()) {
+            desc = "";
+        }
+        weaknessHtml.push(`<div class="weakness-item"><a href="https://cwe.mitre.org/data/definitions/${id.replace('CWE-', '')}.html" class="cwe-link" target="_blank">${id}${desc ? `: ${desc}` : ''}</a></div>`);
     });
     (data.capec || []).forEach(c => {
         const id = c.id || c;
-        const desc = c.description || "";
-        weaknessHtml.push(`<div class="weakness-item"><a href="https://capec.mitre.org/data/definitions/${id.replace('CAPEC-', '')}.html" class="capec-link" style="color: #fca5a5" target="_blank">${id}</a>${desc ? `<div class="weakness-desc">${desc}</div>` : ''}</div>`);
+        let desc = c.description || "";
+        if (String(desc).trim() === String(id).replace(/^(?:CWE|CAPEC)-/i, '').trim()) {
+            desc = "";
+        }
+        weaknessHtml.push(`<div class="weakness-item"><a href="https://capec.mitre.org/data/definitions/${id.replace('CAPEC-', '')}.html" class="capec-link" target="_blank">${id}${desc ? `: ${desc}` : ''}</a></div>`);
     });
     document.getElementById('weaknessContainer').innerHTML = weaknessHtml.length > 0 ? weaknessHtml.join('') : "N/A";
+
+    const altIdsContainer = document.getElementById('altIdsContainer');
+    if (altIdsContainer) {
+        altIdsContainer.innerHTML = getAlternativeIdsHtml(data);
+    }
 
     const finalPocs = cleanPocLinks(data.pocs || []);
     const safeId = input.replace(/[^a-zA-Z0-9]/g, '_');
