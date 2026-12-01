@@ -955,9 +955,13 @@ h2.section-title {
 footer {
     background-color: #020617;
     border-top: 1px solid rgba(51, 65, 85, 0.8);
-    padding: 1.5rem 0;
+    padding: 0.5rem 0;
     color: #64748b;
     font-size: 0.75rem;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
 }
 .footer-inner {
     max-width: 80rem;
