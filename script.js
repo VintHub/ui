@@ -128,8 +128,7 @@ function renderHeader() {
         { name: 'Home', href: 'index.html', key: 'home' },
         { name: 'Search', href: 'search.html', key: 'search' },
         { name: 'News', href: 'news.html', key: 'news' },
-        { name: 'API', href: 'api.html', key: 'api' },
-        { name: 'About', href: 'about.html', key: 'about' }
+        { name: 'API', href: 'api.html', key: 'api' }
     ];
 
     let navHtml = '';
@@ -1037,22 +1036,88 @@ function getAlternativeIdsHtml(data) {
     return items.length > 0 ? items.join('') : 'N/A';
 }
 
-async function startDetailsAnalysis() {
-    const hash = decodeURIComponent(window.location.hash.substring(1)).toUpperCase().replace(/[–—−‑‒―]/g, '-');
-    const input = hash.match(/CVE-\d{4}-\d+/) ? hash : null;
-    if (!input) return;
+const INVALID_ID_ERROR = "Error: enter a valid CVE, EUVD or GHSA ID.";
 
-    document.getElementById('loading').style.display = 'block';
-    document.getElementById('dashboard').style.display = 'none';
-    document.getElementById('kevRansomware').style.display = 'none';
+async function resolveIdToCve(rawId) {
+    const euvdMatch = rawId.match(/^EUVD-(\d{4})-\d+$/i);
+    if (euvdMatch) {
+        const euvdId = rawId.toUpperCase();
+        const year = euvdMatch[1];
+        const res = await fetch(`https://euvd.vinthub.io/${year}/${euvdId}`);
+        if (!res.ok) {
+            throw new Error(INVALID_ID_ERROR);
+        }
+        const json = await res.json();
+        const cveId = json?.[euvdId];
+        if (!cveId || !/^CVE-\d{4}-\d+$/i.test(cveId)) {
+            throw new Error(INVALID_ID_ERROR);
+        }
+        return cveId.toUpperCase();
+    }
+
+    const ghsaMatch = rawId.match(/^GHSA-([a-z0-9]{4})-([a-z0-9]{4})-([a-z0-9]{4})$/i);
+    if (ghsaMatch) {
+        const ghsaId = `GHSA-${ghsaMatch[1].toLowerCase()}-${ghsaMatch[2].toLowerCase()}-${ghsaMatch[3].toLowerCase()}`;
+        const prefix = ghsaMatch[1].slice(0, 3).toLowerCase();
+        const res = await fetch(`https://ghsa.vinthub.io/${prefix}/${ghsaId}`);
+        if (!res.ok) {
+            throw new Error(INVALID_ID_ERROR);
+        }
+        const json = await res.json();
+        const cveId = json?.[ghsaId] ?? json?.[rawId.toUpperCase()];
+        if (!cveId || !/^CVE-\d{4}-\d+$/i.test(cveId)) {
+            throw new Error(INVALID_ID_ERROR);
+        }
+        return cveId.toUpperCase();
+    }
+
+    throw new Error(INVALID_ID_ERROR);
+}
+
+async function startDetailsAnalysis() {
+    const loadingEl = document.getElementById('loading');
+    const detailsDashboardEl = document.getElementById('dashboard');
+    const kevRansomwareEl = document.getElementById('kevRansomware');
+
+    const showUnifiedError = () => {
+        if (detailsDashboardEl) detailsDashboardEl.style.display = 'none';
+        if (kevRansomwareEl) kevRansomwareEl.style.display = 'none';
+        if (loadingEl) {
+            loadingEl.style.display = 'block';
+            loadingEl.innerHTML = `<span style="color:red">${INVALID_ID_ERROR}</span>`;
+        }
+    };
+
+    const hash = decodeURIComponent(window.location.hash.substring(1)).trim().replace(/[–—−‑‒―]/g, '-');
+    const cveMatch = hash.match(/^CVE-\d{4}-\d+$/i);
+    const isGhsaOrEuvd = /^(?:GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}|EUVD-\d{4}-\d+)$/i.test(hash);
+
+    if (!cveMatch && !isGhsaOrEuvd) {
+        showUnifiedError();
+        return;
+    }
+
+    loadingEl.style.display = 'block';
+    detailsDashboardEl.style.display = 'none';
+    kevRansomwareEl.style.display = 'none';
+
+    let input = cveMatch ? cveMatch[0].toUpperCase() : null;
+    if (!input && isGhsaOrEuvd) {
+        try {
+            input = await resolveIdToCve(hash);
+        } catch (err) {
+            showUnifiedError();
+            throw err;
+        }
+    }
 
     let rejectedAlert = document.getElementById('rejectedAlert');
     if (rejectedAlert) rejectedAlert.style.display = 'none';
 
     const data = await fetchUnifiedCveData(input);
     if (!data) {
-        document.getElementById('loading').innerHTML = `<span style="color:red">Error: CVE Data not found</span>`;
-        return;
+        showUnifiedError();
+        throw new Error(INVALID_ID_ERROR);
     }
 
     const isRejected = data.state === "REJECTED" || data.status === "REJECTED" || data.cveMetadata?.state === "REJECTED" || data.cveMetadata?.status === "REJECTED";
