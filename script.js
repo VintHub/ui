@@ -186,16 +186,15 @@ function executeAnalysis() {
     const inputEl = document.getElementById('cve-search-input');
     if (!inputEl) return;
 
-    const inputVal = inputEl.value.replace(/[–—−‑‒―]/g, '-');
-    const matches = inputVal.match(/cve-\d{4}-\d+/gi) || [];
-    const uniqueCves = [...new Set(matches.map(id => id.toUpperCase()))];
+    const { cves, ghsas, euvds } = extractVulnInputs(inputEl.value);
+    const allIds = [...cves, ...ghsas, ...euvds];
 
-    if (uniqueCves.length === 0) {
-        alert("Please enter at least one valid CVE ID (e.g., CVE-2026-63030).");
+    if (allIds.length === 0) {
+        alert("Please enter at least one valid CVE, GHSA, or EUVD ID.");
         return;
     }
 
-    window.location.href = 'search.html#' + uniqueCves.join(',');
+    window.location.href = 'search.html#' + allIds.join(',');
 }
 
 function clearSearchInput() {
@@ -314,9 +313,6 @@ function cleanPocLinks(urls) {
     if (!urls || urls.length === 0) return [];
     let normalized = urls.map(u => {
         let clean = u.trim().replace(/\/$/, "");
-        if (clean.includes("securityfocus.com/bid/")) {
-            clean = `https://web.archive.org/web/2018/${clean.replace(/^http:\/\//, "https://")}`;
-        }
         return clean;
     });
     let uniqueMap = new Map();
@@ -341,6 +337,34 @@ function getCvssSeverity(score) {
     return "Critical";
 }
 
+function normalizeGhsaId(rawId) {
+    const match = rawId.trim().match(/^GHSA-([a-z0-9]{4})-([a-z0-9]{4})-([a-z0-9]{4})$/i);
+    if (!match) return null;
+    return `GHSA-${match[1].toLowerCase()}-${match[2].toLowerCase()}-${match[3].toLowerCase()}`;
+}
+
+function normalizeEuvdId(rawId) {
+    const match = rawId.trim().match(/^EUVD-(\d{4})-\d+$/i);
+    if (!match) return null;
+    return rawId.trim().toUpperCase();
+}
+
+function extractVulnInputs(text) {
+    const cleaned = (text || '').replace(/[–—−‑‒―]/g, '-');
+    const cves = [...new Set((cleaned.match(/\bCVE-\d{4}-\d+\b/gi) || []).map(id => id.toUpperCase()))];
+    const ghsas = [...new Set((cleaned.match(/\bGHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}\b/gi) || []).map(id => normalizeGhsaId(id)).filter(Boolean))];
+    const euvds = [...new Set((cleaned.match(/\bEUVD-\d{4}-\d+\b/gi) || []).map(id => normalizeEuvdId(id)).filter(Boolean))];
+    return { cves, ghsas, euvds };
+}
+
+async function tryResolveAltIdToCve(rawId) {
+    try {
+        return await resolveIdToCve(rawId);
+    } catch (_) {
+        return null;
+    }
+}
+
 async function startAnalysis() {
     const cveInputEl = document.getElementById('cveInput');
     if (!cveInputEl) return;
@@ -349,41 +373,127 @@ async function startAnalysis() {
     cveInputEl.value = input;
     const status = document.getElementById('status');
     if (status) status.innerText = "Working...";
-    
-    const matches = input.match(/cve-\d{4}-\d+/gi) || [];
-    const uniqueCves = [...new Set(matches.map(id => id.toUpperCase()))];
+
+    const { cves, ghsas, euvds } = extractVulnInputs(input);
+    const totalInputs = cves.length + ghsas.length + euvds.length;
+
     globalData = [];
     const tbody = document.getElementById('tableBody');
     if (!tbody) return;
 
-    if (uniqueCves.length === 0) {
-        if (status) status.innerText = "No CVEs found.";
+    if (totalInputs === 0) {
+        if (status) status.innerText = "No valid CVE, GHSA, or EUVD IDs found.";
+        tbody.innerHTML = "";
         return;
     }
-    tbody.innerHTML = `<tr><td colspan="13" style="text-align:center; padding: 4rem; color: #94a3b8;">Scanning database...</td></tr>`;
 
-    let processedCount = 0;
+    tbody.innerHTML = `<tr><td colspan="13" style="text-align:center; padding: 4rem; color: #94a3b8;">Resolving IDs and scanning database...</td></tr>`;
+
+    // Map cveId -> { ghsa: Set<string>, euvd: Set<string> }
+    const cveAliasMap = new Map();
+    const ensureAliasEntry = (cveId) => {
+        if (!cveAliasMap.has(cveId)) {
+            cveAliasMap.set(cveId, { ghsa: new Set(), euvd: new Set() });
+        }
+        return cveAliasMap.get(cveId);
+    };
+
+    cves.forEach(cveId => ensureAliasEntry(cveId));
+
+    let stepCount = 0;
+    const unresolvedAltIds = [];
+
+    for (const ghsaId of ghsas) {
+        stepCount++;
+        if (status) status.innerText = `Resolving ${ghsaId}... (${stepCount}/${totalInputs})`;
+        const resolvedCve = await tryResolveAltIdToCve(ghsaId);
+        if (resolvedCve) {
+            ensureAliasEntry(resolvedCve).ghsa.add(ghsaId);
+        } else {
+            unresolvedAltIds.push(ghsaId);
+        }
+    }
+
+    for (const euvdId of euvds) {
+        stepCount++;
+        if (status) status.innerText = `Resolving ${euvdId}... (${stepCount}/${totalInputs})`;
+        const resolvedCve = await tryResolveAltIdToCve(euvdId);
+        if (resolvedCve) {
+            ensureAliasEntry(resolvedCve).euvd.add(euvdId);
+        } else {
+            unresolvedAltIds.push(euvdId);
+        }
+    }
+
+    for (const badId of unresolvedAltIds) {
+        globalData.push({
+            cveId: badId,
+            sourceGhsa: [],
+            sourceEuvd: [],
+            isInvalid: true,
+            isRejected: false,
+            published: "—",
+            products: "—",
+            cwe: "—",
+            capec: "—",
+            sev: "—",
+            score: 0,
+            vector: "—",
+            ssvc: "—",
+            ssvcDecision: { label: "—", key: "N/A" },
+            epss: "—",
+            epssVal: 0,
+            kev: "-",
+            knownRansomware: false,
+            pocs: []
+        });
+    }
+
+    const uniqueCves = Array.from(cveAliasMap.keys());
+    let processedCveCount = 0;
+
     for (const cveId of uniqueCves) {
-        processedCount++;
-        if (status) status.innerText = `Working... ${processedCount} out of ${uniqueCves.length} done [${Math.round((processedCount / uniqueCves.length) * 100)}%]`;
-        
+        processedCveCount++;
+        const overallDone = stepCount + processedCveCount;
+        const overallTotal = stepCount + uniqueCves.length;
+        if (status) status.innerText = `Working... ${overallDone} out of ${overallTotal} done [${Math.round((overallDone / overallTotal) * 100)}%]`;
+
+        const aliases = cveAliasMap.get(cveId);
+        const sourceGhsa = Array.from(aliases.ghsa);
+        const sourceEuvd = Array.from(aliases.euvd);
+
         const data = await fetchUnifiedCveData(cveId);
         const isRejected = data && (data.state === "REJECTED" || data.status === "REJECTED" || data.cveMetadata?.state === "REJECTED" || data.cveMetadata?.status === "REJECTED");
 
         if (!data || isRejected) {
-            globalData.push({ 
-                cveId, isInvalid: !data, isRejected: !!isRejected, published: "—", products: "—", cwe: "—", capec: "—",
-                sev: "—", score: 0, vector: "—", ssvc: "—", 
-                ssvcDecision: { label: "—", key: "N/A" }, 
-                epss: "—", epssVal: 0, kev: "-", knownRansomware: false, pocs: [] 
+            globalData.push({
+                cveId,
+                sourceGhsa,
+                sourceEuvd,
+                isInvalid: !data,
+                isRejected: !!isRejected,
+                published: "—",
+                products: "—",
+                cwe: "—",
+                capec: "—",
+                sev: "—",
+                score: 0,
+                vector: "—",
+                ssvc: "—",
+                ssvcDecision: { label: "—", key: "N/A" },
+                epss: "—",
+                epssVal: 0,
+                kev: "-",
+                knownRansomware: false,
+                pocs: []
             });
             renderTable();
-            continue; 
+            continue;
         }
 
         const published = data.published_date?.nvd || data.published_date?.cveorg || "Unpublished";
         const products = data.products || "N/A";
-        
+
         const cvssObj = getBestCvss(data.cvss);
         const score = cvssObj.baseScore || 0;
         const vector = cvssObj.vectorString || "N/A";
@@ -415,17 +525,46 @@ async function startAnalysis() {
         }
         const decision = getSSVCDecision(ssvcVec);
 
-        globalData.push({ 
-            cveId, published, products, cwe, capec,
-            sev, score, vector, ssvc: ssvcVec, ssvcDecision: decision, 
-            epss, epssVal, kev, knownRansomware, pocs 
+        globalData.push({
+            cveId,
+            sourceGhsa,
+            sourceEuvd,
+            published,
+            products,
+            cwe,
+            capec,
+            sev,
+            score,
+            vector,
+            ssvc: ssvcVec,
+            ssvcDecision: decision,
+            epss,
+            epssVal,
+            kev,
+            knownRansomware,
+            pocs
         });
         renderTable();
     }
+
     if (status) status.innerText = `Analysis complete. Vulnerabilities: ${globalData.length}`;
 }
 
 function renderTable() {
+    const formatVulnIdCell = (item, color = 'var(--brand-accent)', hoverOutColor = '#3b82f6', linkable = true) => {
+        const origins = [...(item.sourceGhsa || []), ...(item.sourceEuvd || [])];
+        const originSuffix = origins.length > 0
+            ? ` <span style="color:#94a3b8; font-weight:normal; font-size:0.78rem;">(${origins.join(', ')})</span>`
+            : '';
+
+        const idBold = `<b style="color:${color}" onmouseover="this.style.color='#f1f5f9';" onmouseout="this.style.color='${hoverOutColor}';">${item.cveId}</b>`;
+        const idEl = linkable
+            ? `<a href="./details.html#${item.cveId}" style="text-decoration: none;">${idBold}</a>`
+            : idBold;
+
+        return `${idEl}${originSuffix}`;
+    };
+
     const filterEl = document.getElementById('tableFilter');
     const tbody = document.getElementById('tableBody');
     if (!tbody) return;
@@ -486,23 +625,10 @@ function renderTable() {
             const label = item.isRejected ? "REJECTED" : "INVALID ID";
             const color = item.isRejected ? "#f59e0b" : "#ef4444";
             const bg = item.isRejected ? "rgba(245, 158, 11, 0.05)" : "rgba(239, 68, 68, 0.05)";
-            if (item.isInvalid) {
-                return `<tr>
-                    <td class="no-break"><b style="color:${color}">${item.cveId}</b></td>
-                    <td colspan="12" style="text-align:center; color:${item.isRejected ? '#f59e0b' : '#94a3b8'}; letter-spacing: 0.1em; font-weight: bold; padding: 1rem; background: ${bg};">${label}</td>
-                </tr>`;
-            }
-            else if (item.isRejected) {
-                return `<tr>
-                    <td class="no-break">
-                        <a href="./details.html#${item.cveId}" style="text-decoration: none;">
-                            <b style="color:${color}" onmouseover="this.style.color='#f1f5f9';" onmouseout="this.style.color='${color}';">${item.cveId}</b>
-                        </a>
-                    </td>
-                    <td colspan="12" style="text-align:center; color:${item.isRejected ? '#f59e0b' : '#94a3b8'}; letter-spacing: 0.1em; font-weight: bold; padding: 1rem; background: ${bg};">${label}</td>
-                </tr>`;
-
-            }
+            return `<tr>
+                <td class="no-break">${formatVulnIdCell(item, color, color, !item.isInvalid)}</td>
+                <td colspan="12" style="text-align:center; color:${item.isRejected ? '#f59e0b' : '#94a3b8'}; letter-spacing: 0.1em; font-weight: bold; padding: 1rem; background: ${bg};">${label}</td>
+            </tr>`;
         }
         
         const isKev = item.kev !== '-';
@@ -510,11 +636,7 @@ function renderTable() {
         
         return `
         <tr>
-            <td class="no-break">
-                <a href="./details.html#${item.cveId}" style="text-decoration: none;">
-                    <b style="color:var(--brand-accent)" onmouseover="this.style.color='#f1f5f9';" onmouseout="this.style.color='#3b82f6';">${item.cveId}</b>
-                </a>
-            </td>
+            <td class="no-break">${formatVulnIdCell(item)}</td>
             <td style="color:#94a3b8; font-size: 0.75rem;">${item.published}</td>
             <td class="products-cell">
                 <div id="prod-text-${item.cveId}" class="products-text truncated">${item.products}</div>
@@ -572,7 +694,9 @@ function exportCSV() {
     const headers = ["VULN ID", "CVE/NVD Published", "Product", "Severity", "Score", "CVSS Vector", "SSVC Vector", "BOD 26-04 Ext SLA", "BOD 26-04 Int SLA", "EPSS", "KEV", "Ransomware", "PoCs", "CWE", "CAPEC"];
     
     const rows = globalData.map(r => {
-        return `"${r.cveId}","${r.published}","${r.products}","${r.sev}",${r.score},"${r.vector}","${r.ssvc}","N/A","N/A","${r.epss}","${r.kev}","${r.knownRansomware ? 'Known' : 'Unknown'}","${r.pocs.join('; ')}","${r.cwe}","${r.capec}"`;
+        const origins = [...(r.sourceGhsa || []), ...(r.sourceEuvd || [])];
+        const vulnIdLabel = origins.length > 0 ? `${r.cveId} (${origins.join(', ')})` : r.cveId;
+        return `"${vulnIdLabel}","${r.published}","${r.products}","${r.sev}",${r.score},"${r.vector}","${r.ssvc}","N/A","N/A","${r.epss}","${r.kev}","${r.knownRansomware ? 'Known' : 'Unknown'}","${r.pocs.join('; ')}","${r.cwe}","${r.capec}"`;
     });
     
     const blob = new Blob([[headers.join(','), ...rows].join('\n')], { type: 'text/csv' });
@@ -585,11 +709,13 @@ function exportCSV() {
 function generatePermalink() {
     const inputEl = document.getElementById('cveInput');
     if (!inputEl) return;
-    const input = inputEl.value;
-    const matches = input.match(/cve-\d{4}-\d+/gi) || [];
-    const uniqueCves = [...new Set(matches.map(id => id.toUpperCase()))];
-    if (uniqueCves.length === 0) return alert("No CVEs to link!");
-    const url = `${window.location.origin}${window.location.pathname}#${uniqueCves.join(',')}`;
+
+    const { cves, ghsas, euvds } = extractVulnInputs(inputEl.value);
+    const allIds = [...cves, ...ghsas, ...euvds];
+
+    if (allIds.length === 0) return alert("No valid CVE, GHSA, or EUVD IDs to link!");
+
+    const url = `${window.location.origin}${window.location.pathname}#${allIds.join(',')}`;
     navigator.clipboard.writeText(url).then(() => alert("Permalink copied to clipboard!"));
 }
 
