@@ -330,7 +330,7 @@ function cleanPocLinks(urls) {
 
 function getCvssSeverity(score) {
     if (typeof score !== 'number' || score < 0 || score > 10) return "Invalid Score";
-    if (score === 0.0) return "None";
+    if (score === 0.0) return "Info";
     if (score <= 3.9) return "Low";
     if (score <= 6.9) return "Medium";
     if (score <= 8.9) return "High";
