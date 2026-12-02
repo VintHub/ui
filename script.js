@@ -1200,6 +1200,26 @@ async function resolveIdToCve(rawId) {
     throw new Error(INVALID_ID_ERROR);
 }
 
+function renderAffectedPills(containerEl, rawValue, emptyText = "N/A") {
+    if (!containerEl) return;
+    const items = String(rawValue || "")
+        .split(',')
+        .map(item => item.trim())
+        .filter(item => item && item.toUpperCase() !== "N/A");
+
+    if (items.length === 0) {
+        containerEl.className = "";
+        containerEl.innerText = emptyText;
+        return;
+    }
+
+    const uniqueItems = [...new Set(items)];
+    containerEl.className = "affected-pills";
+    containerEl.innerHTML = uniqueItems
+        .map(item => `<span class="affected-pill">${item}</span>`)
+        .join('');
+}
+
 async function startDetailsAnalysis() {
     const loadingEl = document.getElementById('loading');
     const detailsDashboardEl = document.getElementById('dashboard');
@@ -1270,7 +1290,33 @@ async function startDetailsAnalysis() {
     }
 
     document.getElementById('displayDesc').innerText = data.description || (isRejected ? "This record has been rejected." : "Description not available.");
-    document.getElementById('displayProducts').innerText = data.products || "N/A";
+    const displayProductsEl = document.getElementById('displayProducts');
+    const productsText = data.products || "N/A";
+    renderAffectedPills(displayProductsEl, productsText, "N/A");
+
+    const vendorsText = extractAffectedVendors(data, productsText);
+    let vendorsContainer = document.getElementById('displayVendorsContainer');
+    const productsSectionEl = displayProductsEl.closest('.field-group, .info-block, .section') || displayProductsEl.parentElement;
+
+    if (!vendorsContainer && productsSectionEl && productsSectionEl.parentNode) {
+        vendorsContainer = document.createElement(productsSectionEl.tagName.toLowerCase());
+        vendorsContainer.id = 'displayVendorsContainer';
+        if (productsSectionEl.className) {
+            vendorsContainer.className = productsSectionEl.className;
+        }
+        vendorsContainer.style.marginBottom = productsSectionEl.style.marginBottom || '1.25rem';
+        vendorsContainer.innerHTML = `
+            <div class="label">AFFECTED VENDORS</div>
+            <div id="displayVendors" style="font-size: 1rem; color: var(--text-main); line-height: 1.5; word-break: break-word;"></div>
+        `;
+        productsSectionEl.parentNode.insertBefore(vendorsContainer, productsSectionEl);
+    }
+
+    if (vendorsContainer) {
+        const vendorsValueEl = document.getElementById('displayVendors');
+        if (vendorsValueEl) renderAffectedPills(vendorsValueEl, vendorsText, productsText);
+        vendorsContainer.style.display = '';
+    }
 
     let titleContainer = document.getElementById('displayTitleContainer');
     const rawTitle = data.title;
@@ -1724,6 +1770,39 @@ async function updateStatus(text, id = 'status-text') {
     if (btn && btn.disabled) btn.innerText = text;
 }
 
+function extractAffectedVendors(data, fallback = "N/A") {
+    let vendorsArr = [];
+    if (data?.affected?.cna_affected) {
+        data.affected.cna_affected.forEach(item => {
+            if (item.vendor) vendorsArr.push(item.vendor);
+        });
+    }
+    if (vendorsArr.length === 0 && data?.affected?.nvd_cpes) {
+        data.affected.nvd_cpes.forEach(node => {
+            if (node.nodes) {
+                node.nodes.forEach(n => {
+                    if (n.cpeMatch) {
+                        n.cpeMatch.forEach(m => {
+                            const parts = (m.criteria || "").split(':');
+                            if (parts.length >= 5 && parts[3] && parts[3] !== '*' && parts[3] !== '-') {
+                                vendorsArr.push(parts[3].replace(/_/g, ' '));
+                            }
+                        });
+                    }
+                });
+            }
+        });
+    }
+
+    const uniqueVendors = [...new Set(vendorsArr.map(v => {
+        const trimmed = v.trim();
+        if (!trimmed || trimmed.toUpperCase() === "N/A") return "";
+        return /[A-Z]/.test(trimmed) ? trimmed : capitalize(trimmed);
+    }).filter(Boolean))];
+
+    return uniqueVendors.length > 0 ? uniqueVendors.join(', ') : fallback;
+}
+
 async function fetchCveDetailsData(input, newsFromNewsHub = [], fileDate = null) {
     const buildArticles = (baseNews) => {
         const history = cveArticleHistory.get(input) || new Map();
@@ -1799,34 +1878,7 @@ async function fetchCveDetailsData(input, newsFromNewsHub = [], fileDate = null)
     const knownRansomware = kevInfo.ransomware_campaign_use || false;
     const products = data.products || "N/A";
 
-    let vendorsArr = [];
-    if (data.affected?.cna_affected) {
-        data.affected.cna_affected.forEach(item => {
-            if (item.vendor) vendorsArr.push(item.vendor);
-        });
-    }
-    if (vendorsArr.length === 0 && data.affected?.nvd_cpes) {
-        data.affected.nvd_cpes.forEach(node => {
-            if (node.nodes) {
-                node.nodes.forEach(n => {
-                    if (n.cpeMatch) {
-                        n.cpeMatch.forEach(m => {
-                            const parts = (m.criteria || "").split(':');
-                            if (parts.length >= 5 && parts[3] && parts[3] !== '*' && parts[3] !== '-') {
-                                vendorsArr.push(parts[3].replace(/_/g, ' '));
-                            }
-                        });
-                    }
-                });
-            }
-        });
-    }
-    let uniqueVendors = [...new Set(vendorsArr.map(v => {
-        const trimmed = v.trim();
-        if (!trimmed || trimmed.toUpperCase() === "N/A") return "";
-        return /[A-Z]/.test(trimmed) ? trimmed : capitalize(trimmed);
-    }).filter(Boolean))];
-    const vendors = uniqueVendors.length > 0 ? uniqueVendors.join(', ') : products;
+    const vendors = extractAffectedVendors(data, products);
 
     const result = {
         id: input,
@@ -2158,6 +2210,17 @@ async function renderDay(dayData) {
         const kevHtml = details.isKev ? `<span class="badge-large kev-badge" title="Added to CISA KEV on ${details.kevDate}">⚠️ KEV</span>` : '';
         const ransomwareHtml = details.knownRansomware ? `<span class="badge-large ransomware-badge" title="Known Ransomware Campaign Use">☣️ Ransomware</span>` : '';
 
+        const productItems = [...new Set(
+            String(details.products || "")
+                .split(',')
+                .map(p => p.trim())
+                .filter(p => p && p.toUpperCase() !== "N/A")
+        )];
+
+        const productsPillsHtml = productItems.length > 0
+            ? `<div class="affected-pills" style="margin-top: 0;">${productItems.map(p => `<span class="affected-pill">${p}</span>`).join('')}</div>`
+            : `<span style="color: var(--text-muted); font-size: 0.85rem;">${details.products || "N/A"}</span>`;
+            
         const cardHtml = `
             <div class="news-card" data-severity="${cardSev}" data-vendors='${JSON.stringify(cardVendors).replace(/'/g, "&#39;")}'>
                 <div class="news-header-row">
@@ -2173,9 +2236,9 @@ async function renderDay(dayData) {
                         <a href="https://www.cve.org/CVERecord?id=${details.id}" class="btn-action" style="background:#312e81" target="_blank">CVE.org ↗</a>
                     </div>
                 </div>
-                <div class="news-header-row" style="gap: 1rem; margin-top: -0.5rem; width: 100%;">
+                <div class="news-header-row" style="gap: 0.75rem; margin-top: -0.5rem; width: 100%;">
                     <span style="font-size: 0.85rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; white-space: nowrap;">Affected Products:</span>
-                    <span style="font-size: 0.9rem; word-break: break-word; background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.2); border-radius: 12px; padding: 0.5rem 0.5rem;">${details.products}</span>
+                    ${productsPillsHtml}
                 </div>
 
                 <div class="news-header-row" style="gap: 1rem; margin-top: -0.5rem;">
