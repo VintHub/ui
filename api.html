@@ -167,7 +167,7 @@ response.raise_for_status()
 data = response.json()
 
 print(data[<span class="c-emerald">&quot;title&quot;</span>])
-print(<span class="c-emerald">&quot;CVSS:&quot;</span>, data[<span class="c-emerald">&quot;cvss&quot;</span>][<span class="c-purple">0</span>][<span class="c-emerald">&quot;baseScore&quot;</span>])
+print(<span class="c-emerald">&quot;CVSS:&quot;</span>, data[<span class="c-emerald">&quot;cvss&quot;</span>][<span class="c-purple">0</span>][<span class="c-emerald">&quot;score&quot;</span>])
 print(<span class="c-emerald">&quot;EPSS:&quot;</span>, data[<span class="c-emerald">&quot;epss&quot;</span>][<span class="c-emerald">&quot;score&quot;</span>])
 print(<span class="c-emerald">&quot;SSVC (High):&quot;</span>, data[<span class="c-emerald">&quot;ssvc&quot;</span>][<span class="c-emerald">&quot;decisions&quot;</span>][<span class="c-emerald">&quot;Mission &amp; Well-being - High&quot;</span>])
 print(<span class="c-emerald">&quot;In CISA KEV:&quot;</span>, data[<span class="c-emerald">&quot;cisa_kev&quot;</span>][<span class="c-emerald">&quot;in_cisa_kev&quot;</span>])
@@ -202,8 +202,8 @@ print(<span class="c-emerald">&quot;PoCs found:&quot;</span>, len(data[<span cla
   <span class="c-emerald">&quot;cvss&quot;</span>: [
     {
       <span class="c-emerald">&quot;version&quot;</span>: <span class="c-amber">&quot;3.1&quot;</span>,
-      <span class="c-emerald">&quot;vectorString&quot;</span>: <span class="c-amber">&quot;CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H&quot;</span>,
-      <span class="c-emerald">&quot;baseScore&quot;</span>: <span class="c-purple">9.8</span>,
+      <span class="c-emerald">&quot;vector&quot;</span>: <span class="c-amber">&quot;CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H&quot;</span>,
+      <span class="c-emerald">&quot;score&quot;</span>: <span class="c-purple">9.8</span>,
       <span class="c-emerald">&quot;source&quot;</span>: <span class="c-amber">&quot;NVD (security@vmware.com)&quot;</span>
     }
   ],
@@ -264,7 +264,7 @@ print(<span class="c-emerald">&quot;PoCs found:&quot;</span>, len(data[<span cla
                             <tr><td>products</td><td>string</td><td>Comma-separated list of affected product names.</td></tr>
                             <tr><td>affected.cna_affected[]</td><td>array</td><td>Affected products as reported by the CNA. Each item has <code>vendor</code>, <code>product</code>, <code>defaultStatus</code> and <code>versions[]</code> (<code>status</code>, <code>version</code>, optional <code>lessThan</code>, <code>versionType</code>).</td></tr>
                             <tr><td>affected.nvd_cpes[]</td><td>array</td><td>NVD configuration entries. Each has <code>nodes[]</code> with <code>operator</code>, <code>negate</code> and <code>cpeMatch[]</code> (<code>vulnerable</code>, CPE 2.3 <code>criteria</code>, and optional version bounds such as <code>versionStartIncluding</code> and <code>versionEndExcluding</code>). Nodes can be nested under an <code>AND</code> operator.</td></tr>
-                            <tr><td>cvss[]</td><td>array</td><td>One entry per scoring source: <code>version</code>, <code>vectorString</code>, <code>baseScore</code> (0.0 to 10.0) and <code>source</code>.</td></tr>
+                            <tr><td>cvss[]</td><td>array</td><td>One entry per scoring source: <code>version</code>, <code>vector</code>, <code>score</code> (0.0 to 10.0) and <code>source</code>.</td></tr>
                             <tr><td>epss.score</td><td>number</td><td>EPSS probability of exploitation in the next 30 days, from 0 to 1.</td></tr>
                             <tr><td>epss.percentile</td><td>number</td><td>Share of all scored CVEs with an EPSS score at or below this one, from 0 to 1.</td></tr>
                             <tr><td>cwe[]</td><td>array</td><td>Weakness types: <code>id</code> (e.g. <code>CWE-288</code>) and <code>description</code>.</td></tr>
