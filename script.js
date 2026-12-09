@@ -789,7 +789,11 @@ const cvss3Labels = {
     S: { name: "Scope", U: "Unchanged", C: "Changed" },
     C: { name: "Confidentiality Impact", N: "None", L: "Low", H: "High" },
     I: { name: "Integrity Impact", N: "None", L: "Low", H: "High" },
-    A: { name: "Availability Impact", N: "None", L: "Low", H: "High" }
+    A: { name: "Availability Impact", N: "None", L: "Low", H: "High" },
+    // CVSS 3.x Temporal Metrics
+    E: { name: "Exploit Code Maturity", X: "Not Defined", U: "Unproven", P: "Proof-of-Concept", F: "Functional", H: "High" },
+    RL: { name: "Remediation Level", X: "Not Defined", O: "Official Fix", T: "Temporary Fix", W: "Workaround", U: "Unavailable" },
+    RC: { name: "Report Confidence", X: "Not Defined", U: "Unknown", R: "Reasonable", C: "Confirmed" }
 };
 
 const cvss4Labels = {
@@ -1463,8 +1467,36 @@ async function startDetailsAnalysis() {
     }
 
     // Use vector parser to populate metrics breakdown
+    // Use vector parser to populate metrics breakdown
+    const metricsEl = document.getElementById('displayMetrics');
     const metricsHtml = parseCvssMetrics(vector);
-    document.getElementById('displayMetrics').innerHTML = metricsHtml.length > 0 ? metricsHtml.join('') : '<div class="metric-item">N/A</div>';
+    metricsEl.innerHTML = metricsHtml.length > 0 ? metricsHtml.join('') : '<div class="metric-item">N/A</div>';
+
+    let asTextEl = document.getElementById('displayCvssAsText');
+    if (!asTextEl) {
+        asTextEl = document.createElement('div');
+        asTextEl.id = 'displayCvssAsText';
+        asTextEl.style.cssText = 'margin-top: 0.9rem; padding-top: 0.85rem; border-top: 1px solid var(--border-color, rgba(255,255,255,0.1)); display: flex; flex-direction: column; gap: 0.55rem; font-size: 0.9rem; line-height: 1.5; color: var(--text-main);';
+        metricsEl.insertAdjacentElement('afterend', asTextEl);
+    }
+
+    const exploitabilityText = !isRejected ? cvssObj.as_text?.exploitability?.trim() : '';
+    const impactText = !isRejected ? cvssObj.as_text?.impact?.trim() : '';
+
+    if (exploitabilityText || impactText) {
+        asTextEl.innerHTML = [
+            exploitabilityText
+                ? `<div><strong style="color: var(--text-muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; margin-right: 0.4rem;">Exploitability:</strong><span>${exploitabilityText}</span></div>`
+                : '',
+            impactText
+                ? `<div><strong style="color: var(--text-muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; margin-right: 0.4rem;">Impact:</strong><span>${impactText}</span></div>`
+                : ''
+        ].join('');
+        asTextEl.style.display = 'flex';
+    } else {
+        asTextEl.innerHTML = '';
+        asTextEl.style.display = 'none';
+    }
 
     let weaknessHtml = [];
     (data.cwe || []).forEach(c => {
