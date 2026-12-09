@@ -496,9 +496,14 @@ async function startAnalysis() {
         const products = data.products || "N/A";
 
         const cvssObj = getBestCvss(data.cvss);
-        const score = cvssObj.score || cvssObj.baseScore || 0;
+        const rawScore = cvssObj.score ?? cvssObj.baseScore;
+        const hasScore = typeof rawScore === 'number' && !Number.isNaN(rawScore);
+        const score = hasScore ? rawScore : 0;
         const vector = cvssObj.vector || cvssObj.vectorString || "N/A";
-        const sev = (cvssObj.baseSeverity || cvssObj.severity || getCvssSeverity(score)).toUpperCase();
+        const rawSev = cvssObj.baseSeverity || cvssObj.severity;
+        const sev = rawSev
+            ? String(rawSev).toUpperCase()
+            : (hasScore ? getCvssSeverity(score).toUpperCase() : "UNKNOWN");
 
         const epssVal = typeof data.epss?.score === 'number' && !isNaN(data.epss.score) ? data.epss.score : 0;
         const epss = (typeof data.epss?.score === 'number' && !isNaN(data.epss.score)) ? (data.epss.score * 100).toFixed(3) + "%" : "N/A";
@@ -1410,8 +1415,15 @@ async function startDetailsAnalysis() {
     const topCvssEntry = sortedCvss[0] || {};
     const cvssObj = topCvssEntry.item || {};
     const detectedCvssVersion = topCvssEntry.ver?.label || cvssObj.version || "";
-    const score = cvssObj.score || cvssObj.baseScore || 0;
-    const sev = (cvssObj.severity || cvssObj.baseSeverity || getCvssSeverity(score)).toUpperCase();
+
+    const rawScore = cvssObj.score ?? cvssObj.baseScore;
+    const hasScore = typeof rawScore === 'number' && !Number.isNaN(rawScore);
+    const score = hasScore ? rawScore : 0;
+    const rawSev = cvssObj.severity || cvssObj.baseSeverity;
+    const sev = rawSev
+        ? String(rawSev).toUpperCase()
+        : (hasScore ? getCvssSeverity(score).toUpperCase() : "UNKNOWN");
+
     const vector = cvssObj.vector || cvssObj.vectorString || "N/A";
 
     document.getElementById('displayScore').innerText = score > 0 ? score.toFixed(1) : '—';
@@ -1726,9 +1738,13 @@ function showCvssModal(cvssList) {
 
     const tbody = document.getElementById('cvssModalBody');
     tbody.innerHTML = sortedList.map(({ item, ver }) => {
-        const itemScore = item.score || item.baseScore || undefined;
-        const s = itemScore !== undefined && itemScore !== null ? Number(itemScore) : 0;
-        const sev = (item.severity || item.baseSeverity || getCvssSeverity(s)).toUpperCase();
+        const itemScore = item.score ?? item.baseScore;
+        const hasItemScore = typeof itemScore === 'number' && !Number.isNaN(itemScore);
+        const s = hasItemScore ? itemScore : 0;
+        const rawItemSev = item.severity || item.baseSeverity;
+        const sev = rawItemSev
+            ? String(rawItemSev).toUpperCase()
+            : (hasItemScore ? getCvssSeverity(s).toUpperCase() : "UNKNOWN");
         const vec = item.vector || item.vectorString || "N/A";
         const src = item.source || 'N/A';
         const calcUrl = getCvssCalculatorUrl(vec, ver.label);
