@@ -44,7 +44,8 @@ async function fetchUnifiedCveData(cveId) {
 // Shared helper to sort any CVSS list consistently
 function sortCvssList(cvssList) {
     const getVersion = (item) => {
-        const vec = item.vectorString || String(item.version || "");
+        const itemVector = item.vector || item.vectorString || undefined;
+        const vec = itemVector || String(item.version || "");
         const match = vec.match(/(?:CVSS:)?(\d+)(?:\.(\d+))?/i);
         if (match) {
             const major = parseInt(match[1], 10);
@@ -495,9 +496,9 @@ async function startAnalysis() {
         const products = data.products || "N/A";
 
         const cvssObj = getBestCvss(data.cvss);
-        const score = cvssObj.baseScore || 0;
-        const vector = cvssObj.vectorString || "N/A";
-        const sev = (cvssObj.baseSeverity || getCvssSeverity(score)).toUpperCase();
+        const score = cvssObj.score || cvssObj.baseScore || 0;
+        const vector = cvssObj.vector || cvssObj.vectorString || "N/A";
+        const sev = (cvssObj.baseSeverity || cvssObj.severity || getCvssSeverity(score)).toUpperCase();
 
         const epssVal = typeof data.epss?.score === 'number' && !isNaN(data.epss.score) ? data.epss.score : 0;
         const epss = (typeof data.epss?.score === 'number' && !isNaN(data.epss.score)) ? (data.epss.score * 100).toFixed(3) + "%" : "N/A";
@@ -1409,9 +1410,9 @@ async function startDetailsAnalysis() {
     const topCvssEntry = sortedCvss[0] || {};
     const cvssObj = topCvssEntry.item || {};
     const detectedCvssVersion = topCvssEntry.ver?.label || cvssObj.version || "";
-    const score = cvssObj.baseScore || 0;
-    const sev = (cvssObj.baseSeverity || getCvssSeverity(score)).toUpperCase();
-    const vector = cvssObj.vectorString || "N/A";
+    const score = cvssObj.score || cvssObj.baseScore || 0;
+    const sev = (cvssObj.severity || cvssObj.baseSeverity || getCvssSeverity(score)).toUpperCase();
+    const vector = cvssObj.vector || cvssObj.vectorString || "N/A";
 
     document.getElementById('displayScore').innerText = score > 0 ? score.toFixed(1) : '—';
     document.getElementById('displaySevBadge').innerText = sev;
@@ -1688,7 +1689,7 @@ function showCvssModal(cvssList) {
     }
 
     const parseVersion = (item) => {
-        const vec = (item.vectorString || "").trim();
+        const vec = (item.vector || item.vectorString || "").trim();
         const verField = String(item.version || "").trim();
 
         // 1. Check explicit CVSS:X.Y prefix in vectorString
@@ -1725,9 +1726,10 @@ function showCvssModal(cvssList) {
 
     const tbody = document.getElementById('cvssModalBody');
     tbody.innerHTML = sortedList.map(({ item, ver }) => {
-        const s = item.baseScore !== undefined && item.baseScore !== null ? Number(item.baseScore) : 0;
-        const sev = (item.baseSeverity || getCvssSeverity(s)).toUpperCase();
-        const vec = item.vectorString || 'N/A';
+        const itemScore = item.score || item.baseScore || undefined;
+        const s = itemScore !== undefined && itemScore !== null ? Number(itemScore) : 0;
+        const sev = (item.severity || item.baseSeverity || getCvssSeverity(s)).toUpperCase();
+        const vec = item.vector || item.vectorString || "N/A";
         const src = item.source || 'N/A';
         const calcUrl = getCvssCalculatorUrl(vec, ver.label);
         const vecHtml = calcUrl
@@ -1864,11 +1866,12 @@ async function fetchCveDetailsData(input, newsFromNewsHub = [], fileDate = null)
 
     const cvssList = Array.isArray(data.cvss) ? data.cvss : [];
     const cvssObj = getBestCvss(cvssList);
-    const hasScore = cvssObj.baseScore !== undefined && cvssObj.baseScore !== null;
+    const cvssObjScore = cvssObj.score || cvssObj.baseScore || undefined;
+    const hasScore = cvssObjScore !== undefined && cvssObjScore !== null;
 
-    const score = hasScore ? cvssObj.baseScore : 0;
-    const severity = hasScore ? (cvssObj.baseSeverity || getCvssSeverity(score)).toUpperCase() : "UNKNOWN";
-    const vector = cvssObj.vectorString || "Vector N/A";
+    const score = hasScore ? cvssObjScore : 0;
+    const severity = hasScore ? (cvssObj.severity || cvssObj.baseSeverity || getCvssSeverity(score)).toUpperCase() : "UNKNOWN";
+    const vector = cvssObj.vector || cvssObj.vectorString || "Vector N/A";
     
     const finalPocs = cleanPocLinks(data.pocs || []);
     
