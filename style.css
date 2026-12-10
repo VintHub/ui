@@ -1227,7 +1227,7 @@ a.hero-id:hover {
 #status-text { display: block; margin-top: 10px; font-size: 0.9rem; font-family: monospace; }
 
 .load-more-container { text-align: center; padding: 2rem; display: none; }
-.btn-load-more { font-family: inherit; background: #1e293b; color: #f8fafc; border: 1px solid #475569; padding: 12px 24px; font-size: 1rem; font-weight: bold; border-radius: 8px; cursor: pointer; transition: all 0.2s; }
+.btn-load-more { font-family: inherit; background: #1e293b; color: #f8fafc; border: 1px solid #475569; padding: 12px 24px; font-size: 1rem; font-weight: bold; border-radius: 8px; cursor: pointer; transition: all 0.2s; margin-bottom: 40px;}
 .btn-load-more:hover:not(:disabled) { background: #334155; border-color: #94a3b8; }
 .btn-load-more:disabled { opacity: 0.5; cursor: not-allowed; }
 
