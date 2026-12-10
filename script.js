@@ -1476,7 +1476,7 @@ async function startDetailsAnalysis() {
     if (!asTextEl) {
         asTextEl = document.createElement('div');
         asTextEl.id = 'displayCvssAsText';
-        asTextEl.style.cssText = 'margin-top: 0.9rem; padding-top: 0.85rem; border-top: 1px solid var(--border-color, rgba(255,255,255,0.1)); display: flex; flex-direction: column; gap: 0.55rem; font-size: 0.9rem; line-height: 1.5; color: var(--text-main);';
+        asTextEl.style.cssText = 'margin-top: 0.9rem; padding: 0.85rem 1rem; border-radius: 8px; background: rgba(15, 23, 42, 0.45); border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1)); display: none; flex-direction: column; gap: 0.5rem; font-size: 0.9rem; line-height: 1.5; color: var(--text-main);';
         metricsEl.insertAdjacentElement('afterend', asTextEl);
     }
 
