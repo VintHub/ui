@@ -1304,7 +1304,7 @@ async function startDetailsAnalysis() {
     const productsText = data.products || "N/A";
     renderAffectedPills(displayProductsEl, productsText, "N/A");
 
-    const vendorsText = extractAffectedVendors(data, productsText);
+    const vendorsText = extractAffectedVendors(data);
     let vendorsContainer = document.getElementById('displayVendorsContainer');
     const productsSectionEl = displayProductsEl.closest('.field-group, .info-block, .section') || displayProductsEl.parentElement;
 
@@ -1850,7 +1850,27 @@ function extractAffectedVendors(data, fallback = "N/A") {
         return /[A-Z]/.test(trimmed) ? trimmed : capitalize(trimmed);
     }).filter(Boolean))];
 
+    const affectedProducts = String(data?.products || "")
+    .split(',')
+    .map(p => p.trim())
+    .filter(p => p && p.toUpperCase() !== "N/A");
+
+    if (affectedProducts.length > 2 && (uniqueVendors.length === 0 || uniqueVendors.length > 2)) {
+        const productDerivedVendors = affectedProducts
+            .map(prod => {
+                const prefix = prod.split(/[/:.]/)[0].trim();
+                if (!prefix || prefix.toUpperCase() === "N/A") return "";
+                return /[A-Z]/.test(prefix) ? prefix : capitalize(prefix);
+            })
+            .filter(Boolean);
+
+        if (productDerivedVendors.length > 0) {
+            return [...new Set(productDerivedVendors)].join(', ');
+        }
+    }
+
     return uniqueVendors.length > 0 ? uniqueVendors.join(', ') : fallback;
+
 }
 
 async function fetchCveDetailsData(input, newsFromNewsHub = [], fileDate = null) {
@@ -1929,7 +1949,7 @@ async function fetchCveDetailsData(input, newsFromNewsHub = [], fileDate = null)
     const knownRansomware = kevInfo.ransomware_campaign_use || false;
     const products = data.products || "N/A";
 
-    const vendors = extractAffectedVendors(data, products);
+    const vendors = extractAffectedVendors(data);
 
     const result = {
         id: input,
