@@ -1319,7 +1319,7 @@ async function startDetailsAnalysis() {
             document.getElementById('bodSlaPublic').innerText = 'N/A';
             document.getElementById('bodSlaInternal').innerText = 'N/A';
             document.getElementById('bodExpansion').innerHTML = '';
-            document.getElementById('linkContainer').innerHTML = '';
+            document.getElementById('linkContainer').innerHTML = `<a href="https://nvd.nist.gov/vuln/detail/${input}" class="btn-action" style="background:#475569" target="_blank">NVD ↗</a><a href="https://www.cve.org/CVERecord?id=${input}" class="btn-action" style="background:#312e81" target="_blank">CVE.org ↗</a>`;
             document.getElementById('newsContainer').innerHTML = articles.map(art => `
                 <li>
                     <span class="article-date">${art.date}</span>
