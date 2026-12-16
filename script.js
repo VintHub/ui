@@ -1272,6 +1272,66 @@ async function startDetailsAnalysis() {
 
     const data = await fetchUnifiedCveData(input);
     if (!data) {
+        const year = input ? input.split('-')[1] : null;
+        let articles = [];
+        if (year) {
+            try {
+                const newsRes = await fetch(`https://news.vinthub.io/cves/${year}/${input}`);
+                if (newsRes.ok) {
+                    const additionalNews = await newsRes.json();
+                    if (Array.isArray(additionalNews)) {
+                        articles = additionalNews.filter(art => art && art.link);
+                    }
+                }
+            } catch (e) {
+                console.error(`Failed to fetch news for ${input}:`, e);
+            }
+        }
+
+        if (articles.length > 0) {
+            articles.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+            document.getElementById('displayId').innerText = input;
+            document.getElementById('displayPubDate').innerText = "N/A";
+            document.getElementById('displayDesc').innerText = "N/A";
+            renderAffectedPills(document.getElementById('displayProducts'), "N/A");
+            const vendorsContainer = document.getElementById('displayVendorsContainer');
+            if (vendorsContainer) vendorsContainer.style.display = 'none';
+            const titleContainer = document.getElementById('displayTitleContainer');
+            if (titleContainer) titleContainer.style.display = 'none';
+            document.getElementById('versionCheckerSection').style.display = 'none';
+            document.getElementById('btnViewAffectedRaw').style.display = 'none';
+            document.getElementById('rawAffectedData').style.display = 'none';
+            document.getElementById('displayScore').innerText = '—';
+            document.getElementById('displaySevBadge').innerText = 'UNKNOWN';
+            document.getElementById('displaySevBadge').className = 'badge-large sev-UNKNOWN';
+            document.getElementById('displayVector').innerText = 'N/A';
+            document.getElementById('displayMetrics').innerHTML = '<div class="metric-item">N/A</div>';
+            const asTextEl = document.getElementById('displayCvssAsText');
+            if (asTextEl) { asTextEl.innerHTML = ''; asTextEl.style.display = 'none'; }
+            document.getElementById('weaknessContainer').innerHTML = 'N/A';
+            const altIdsContainer = document.getElementById('altIdsContainer');
+            if (altIdsContainer) altIdsContainer.innerHTML = 'N/A';
+            document.getElementById('pocContainer').innerHTML = '-';
+            document.getElementById('refList').innerHTML = '-';
+            document.getElementById('displayEpss').innerText = 'N/A';
+            document.getElementById('displaySsvcVector').innerText = 'N/A';
+            document.getElementById('ssvcExpansion').innerHTML = '';
+            document.getElementById('bodSlaPublic').innerText = 'N/A';
+            document.getElementById('bodSlaInternal').innerText = 'N/A';
+            document.getElementById('bodExpansion').innerHTML = '';
+            document.getElementById('linkContainer').innerHTML = '';
+            document.getElementById('newsContainer').innerHTML = articles.map(art => `
+                <li>
+                    <span class="article-date">${art.date}</span>
+                    <a href="${art.link}" target="_blank">${art.title}</a>
+                </li>
+            `).join('');
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('dashboard').style.display = 'grid';
+            requestAnimationFrame(renderSsvcArrows);
+            return;
+        }
+
         showUnifiedError();
         throw new Error(INVALID_ID_ERROR);
     }
