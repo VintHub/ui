@@ -183,7 +183,7 @@ print(<span class="c-emerald">&quot;PoCs found:&quot;</span>, len(data[<span cla
   <span class="c-emerald">&quot;published_date&quot;</span>: { <span class="c-emerald">&quot;nvd&quot;</span>: <span class="c-amber">&quot;2026-11-19&quot;</span>, <span class="c-emerald">&quot;cveorg&quot;</span>: <span class="c-amber">&quot;2026-11-19&quot;</span> },
   <span class="c-emerald">&quot;title&quot;</span>: <span class="c-amber">&quot;vCenter authentication-bypass vulnerability&quot;</span>,
   <span class="c-emerald">&quot;description&quot;</span>: <span class="c-amber">&quot;VMware vCenter contains an authentication bypass ...&quot;</span>,
-  <span class="c-emerald">&quot;products&quot;</span>: <span class="c-amber">&quot;VMware Telco Cloud Infrastructure, VMware Telco Cloud Platform, VMware VCenter&quot;</span>,
+  <span class="c-emerald">&quot;products&quot;</span>: <span class="c-amber">[&quot;VMware Telco Cloud Infrastructure&quot;, &quot;VMware Telco Cloud Platform&quot;, &quot;VMware VCenter&quot;]</span>,
   <span class="c-emerald">&quot;affected&quot;</span>: {
     <span class="c-emerald">&quot;cna_affected&quot;</span>: [
       {
@@ -261,7 +261,7 @@ print(<span class="c-emerald">&quot;PoCs found:&quot;</span>, len(data[<span cla
                             <tr><td>published_date.cveorg</td><td>string</td><td>Publication date on CVE.org (<code>YYYY-MM-DD</code>).</td></tr>
                             <tr><td>title</td><td>string</td><td>Short title of the vulnerability.</td></tr>
                             <tr><td>description</td><td>string</td><td>Full description. May contain newline characters.</td></tr>
-                            <tr><td>products</td><td>string</td><td>Comma-separated list of affected product names.</td></tr>
+                            <tr><td>products</td><td>string</td><td>Array of affected product names.</td></tr>
                             <tr><td>affected.cna_affected[]</td><td>array</td><td>Affected products as reported by the CNA. Each item has <code>vendor</code>, <code>product</code>, <code>defaultStatus</code> and <code>versions[]</code> (<code>status</code>, <code>version</code>, optional <code>lessThan</code>, <code>versionType</code>).</td></tr>
                             <tr><td>affected.nvd_cpes[]</td><td>array</td><td>NVD configuration entries. Each has <code>nodes[]</code> with <code>operator</code>, <code>negate</code> and <code>cpeMatch[]</code> (<code>vulnerable</code>, CPE 2.3 <code>criteria</code>, and optional version bounds such as <code>versionStartIncluding</code> and <code>versionEndExcluding</code>). Nodes can be nested under an <code>AND</code> operator.</td></tr>
                             <tr><td>cvss[]</td><td>array</td><td>One entry per scoring source: <code>version</code>, <code>vector</code>, <code>score</code> (0.0 to 10.0), <code>source</code> and <code>as_text</code> (with sub-fields <code>exploitability</code> and <code>impact</code>).</td></tr>
