@@ -507,6 +507,7 @@ async function startAnalysis() {
         }
 
         const products = parseProductsList(data.products);
+        const published = data.published_date?.nvd || data.published_date?.cveorg || "Unpublished";
 
         const cvssObj = getBestCvss(data.cvss);
         const rawScore = cvssObj.score ?? cvssObj.baseScore;
