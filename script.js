@@ -28,6 +28,20 @@ document.addEventListener('DOMContentLoaded', () => {
 // SHARED HELPER FOR UNIFIED API
 // ==========================================
 
+function parseProductsList(rawProducts) {
+    const rawItems = Array.isArray(rawProducts)
+        ? rawProducts
+        : typeof rawProducts === 'string'
+            ? rawProducts.split(',')
+            : [];
+
+    const cleaned = rawItems
+        .map(item => String(item ?? '').trim())
+        .filter(item => item && item.toUpperCase() !== 'N/A');
+
+    return [...new Set(cleaned)];
+}
+
 async function fetchUnifiedCveData(cveId) {
     const parts = cveId.split('-');
     const year = parts[1];
@@ -492,8 +506,7 @@ async function startAnalysis() {
             continue;
         }
 
-        const published = data.published_date?.nvd || data.published_date?.cveorg || "Unpublished";
-        const products = data.products || "N/A";
+        const products = parseProductsList(data.products);
 
         const cvssObj = getBestCvss(data.cvss);
         const rawScore = cvssObj.score ?? cvssObj.baseScore;
@@ -639,14 +652,17 @@ function renderTable() {
         
         const isKev = item.kev !== '-';
         const bod = getBOD2604SLA(item.ssvc, isKev);
+        const productsDisplay = Array.isArray(item.products)
+            ? (item.products.length > 0 ? item.products.join(', ') : 'N/A')
+            : String(item.products || '');
         
         return `
         <tr>
             <td class="no-break">${formatVulnIdCell(item)}</td>
             <td style="color:#94a3b8; font-size: 0.75rem;">${item.published}</td>
             <td class="products-cell">
-                <div id="prod-text-${item.cveId}" class="products-text truncated">${item.products}</div>
-                ${item.products.length > 200 ? `<span id="prod-btn-${item.cveId}" class="toggle-products" onclick="toggleProducts('${item.cveId}')">Show More</span>` : ''}
+                <div id="prod-text-${item.cveId}" class="products-text truncated">${productsDisplay}</div>
+                ${productsDisplay.length > 200 ? `<span id="prod-btn-${item.cveId}" class="toggle-products" onclick="toggleProducts('${item.cveId}')">Show More</span>` : ''}
             </td>
             <td><span class="badge sev-${item.sev.replace('/', '')}">${item.sev}</span></td>
             <td><b style="color:#f1f5f9">${item.score > 0 ? item.score.toFixed(1) : '—'}</b></td>
@@ -702,7 +718,8 @@ function exportCSV() {
     const rows = globalData.map(r => {
         const origins = [...(r.sourceGhsa || []), ...(r.sourceEuvd || [])];
         const vulnIdLabel = origins.length > 0 ? `${r.cveId} (${origins.join(', ')})` : r.cveId;
-        return `"${vulnIdLabel}","${r.published}","${r.products}","${r.sev}",${r.score},"${r.vector}","${r.ssvc}","N/A","N/A","${r.epss}","${r.kev}","${r.knownRansomware ? 'Known' : 'Unknown'}","${r.pocs.join('; ')}","${r.cwe}","${r.capec}"`;
+        const productsCsv = Array.isArray(r.products) ? r.products.join('; ') : String(r.products ?? '');
+        return `"${vulnIdLabel}","${r.published}","${productsCsv}","${r.sev}",${r.score},"${r.vector}","${r.ssvc}","N/A","N/A","${r.epss}","${r.kev}","${r.knownRansomware ? 'Known' : 'Unknown'}","${r.pocs.join('; ')}","${r.cwe}","${r.capec}"`;
     });
     
     const blob = new Blob([[headers.join(','), ...rows].join('\n')], { type: 'text/csv' });
@@ -1212,18 +1229,13 @@ async function resolveIdToCve(rawId) {
 
 function renderAffectedPills(containerEl, rawValue, emptyText = "N/A") {
     if (!containerEl) return;
-    const items = String(rawValue || "")
-        .split(',')
-        .map(item => item.trim())
-        .filter(item => item && item.toUpperCase() !== "N/A");
+    const uniqueItems = parseProductsList(rawValue);
 
-    if (items.length === 0) {
+    if (uniqueItems.length === 0) {
         containerEl.className = "";
         containerEl.innerText = emptyText;
         return;
     }
-
-    const uniqueItems = [...new Set(items)];
     containerEl.className = "affected-pills";
     containerEl.innerHTML = uniqueItems
         .map(item => `<span class="affected-pill">${item}</span>`)
@@ -1361,8 +1373,9 @@ async function startDetailsAnalysis() {
 
     document.getElementById('displayDesc').innerText = data.description || (isRejected ? "This record has been rejected." : "Description not available.");
     const displayProductsEl = document.getElementById('displayProducts');
-    const productsText = data.products || "N/A";
-    renderAffectedPills(displayProductsEl, productsText, "N/A");
+    const productsList = parseProductsList(data.products);
+    const productsText = productsList.length > 0 ? productsList.join(', ') : "N/A";
+    renderAffectedPills(displayProductsEl, productsList, "N/A");
 
     const vendorsText = extractAffectedVendors(data);
     let vendorsContainer = document.getElementById('displayVendorsContainer');
@@ -1422,7 +1435,7 @@ async function startDetailsAnalysis() {
     if (Object.keys(rawAffected).length > 0) {
         vcSection.style.display = 'block';
         const vcProduct = document.getElementById('vcProduct');
-        const productsList = (data.products || "").split(',').map(p => p.trim()).filter(Boolean);
+        const productsList = parseProductsList(data.products);
         
         vcProduct.innerHTML = (productsList.length === 1 ? '' : '<option value="">Select a product...</option>') + 
             productsList.map(p => `<option value="${p.toLowerCase()}">${p}</option>`).join('');
@@ -1526,7 +1539,6 @@ async function startDetailsAnalysis() {
         extraCvssBtn.onclick = () => showCvssModal(cvssList);
     }
 
-    // Use vector parser to populate metrics breakdown
     // Use vector parser to populate metrics breakdown
     const metricsEl = document.getElementById('displayMetrics');
     const metricsHtml = parseCvssMetrics(vector);
@@ -1910,10 +1922,7 @@ function extractAffectedVendors(data, fallback = "N/A") {
         return /[A-Z]/.test(trimmed) ? trimmed : capitalize(trimmed);
     }).filter(Boolean))];
 
-    const affectedProducts = String(data?.products || "")
-    .split(',')
-    .map(p => p.trim())
-    .filter(p => p && p.toUpperCase() !== "N/A");
+    const affectedProducts = parseProductsList(data?.products);
 
     if (affectedProducts.length > 2 && (uniqueVendors.length === 0 || uniqueVendors.length > 2)) {
         const productDerivedVendors = affectedProducts
@@ -1987,7 +1996,7 @@ async function fetchCveDetailsData(input, newsFromNewsHub = [], fileDate = null)
             isKev: false,
             kevDate: "-",
             knownRansomware: false,
-            products: "N/A",
+            products: [],
             vendors: "N/A"
         };
     }
@@ -2007,7 +2016,7 @@ async function fetchCveDetailsData(input, newsFromNewsHub = [], fileDate = null)
     const isKev = kevInfo.in_cisa_kev || false;
     const kevDate = kevInfo.added_date || "-";
     const knownRansomware = kevInfo.ransomware_campaign_use || false;
-    const products = data.products || "N/A";
+    const products = parseProductsList(data.products);
 
     const vendors = extractAffectedVendors(data);
 
@@ -2075,7 +2084,8 @@ function applyDayFilters(safeDateId) {
         const cardSev = card.dataset.severity || 'UNKNOWN';
         const cardVendors = JSON.parse(card.dataset.vendors || '[]');
         const matchesSev = activeSev === 'ALL' || cardSev === activeSev;
-        const matchesVendor = activeVendor === 'ALL' || cardVendors.includes(activeVendor);
+        const activeVendorLower = activeVendor.toLowerCase();
+        const matchesVendor = activeVendor === 'ALL' || cardVendors.some(v => v.toLowerCase() === activeVendorLower);
         card.style.display = (matchesSev && matchesVendor) ? '' : 'none';
     });
 }
@@ -2152,7 +2162,15 @@ async function renderDay(dayData) {
 
     if (processedDetails.length === 0) return;
 
-    let vendorsArr = Array.from(stats.vendors).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+    const seenVendorsLower = new Set();
+    let vendorsArr = Array.from(stats.vendors)
+        .filter(v => {
+            const key = v.trim().toLowerCase();
+            if (!key || seenVendorsLower.has(key)) return false;
+            seenVendorsLower.add(key);
+            return true;
+        })
+        .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
     let vendorsHtml = "None identified";
 
     if (vendorsArr.length > 0) {
@@ -2341,12 +2359,7 @@ async function renderDay(dayData) {
         const kevHtml = details.isKev ? `<span class="badge-large kev-badge" title="Added to CISA KEV on ${details.kevDate}">⚠️ KEV</span>` : '';
         const ransomwareHtml = details.knownRansomware ? `<span class="badge-large ransomware-badge" title="Known Ransomware Campaign Use">☣️ Ransomware</span>` : '';
 
-        const productItems = [...new Set(
-            String(details.products || "")
-                .split(',')
-                .map(p => p.trim())
-                .filter(p => p && p.toUpperCase() !== "N/A")
-        )];
+        const productItems = parseProductsList(details.products);
 
         const productsPillsHtml = productItems.length > 0
             ? `<div class="affected-pills" style="margin-top: 0;">${productItems.map(p => `<span class="affected-pill">${p}</span>`).join('')}</div>`
