@@ -1378,7 +1378,7 @@ async function startDetailsAnalysis() {
     const productsText = productsList.length > 0 ? productsList.join(', ') : "N/A";
     renderAffectedPills(displayProductsEl, productsList, "N/A");
 
-    const vendorsText = extractAffectedVendors(data);
+    const vendorsList = extractAffectedVendorsArray(data);
     let vendorsContainer = document.getElementById('displayVendorsContainer');
     const productsSectionEl = displayProductsEl.closest('.field-group, .info-block, .section') || displayProductsEl.parentElement;
 
@@ -1398,7 +1398,13 @@ async function startDetailsAnalysis() {
 
     if (vendorsContainer) {
         const vendorsValueEl = document.getElementById('displayVendors');
-        if (vendorsValueEl) renderAffectedPills(vendorsValueEl, vendorsText, productsText);
+        if (vendorsValueEl) {
+            renderAffectedPills(
+                vendorsValueEl,
+                vendorsList.length > 0 ? vendorsList : productsList,
+                productsText
+            );
+        }
         vendorsContainer.style.display = '';
     }
 
@@ -1893,6 +1899,55 @@ async function updateStatus(text, id = 'status-text') {
     if (btn && btn.disabled) btn.innerText = text;
 }
 
+function extractAffectedVendorsArray(data) {
+    let vendorsArr = [];
+    if (data?.affected?.cna_affected) {
+        data.affected.cna_affected.forEach(item => {
+            if (item.vendor) vendorsArr.push(item.vendor);
+        });
+    }
+    if (vendorsArr.length === 0 && data?.affected?.nvd_cpes) {
+        data.affected.nvd_cpes.forEach(node => {
+            if (node.nodes) {
+                node.nodes.forEach(n => {
+                    if (n.cpeMatch) {
+                        n.cpeMatch.forEach(m => {
+                            const parts = (m.criteria || "").split(':');
+                            if (parts.length >= 5 && parts[3] && parts[3] !== '*' && parts[3] !== '-') {
+                                vendorsArr.push(parts[3].replace(/_/g, ' '));
+                            }
+                        });
+                    }
+                });
+            }
+        });
+    }
+
+    const uniqueVendors = [...new Set(vendorsArr.map(v => {
+        const trimmed = String(v ?? '').trim();
+        if (!trimmed || trimmed.toUpperCase() === "N/A") return "";
+        return /[A-Z]/.test(trimmed) ? trimmed : capitalize(trimmed);
+    }).filter(Boolean))];
+
+    const affectedProducts = parseProductsList(data?.products);
+
+    if (affectedProducts.length > 2 && (uniqueVendors.length === 0 || uniqueVendors.length > 2)) {
+        const productDerivedVendors = affectedProducts
+            .map(prod => {
+                const prefix = prod.split(/[/:.]/)[0].trim();
+                if (!prefix || prefix.toUpperCase() === "N/A") return "";
+                return /[A-Z]/.test(prefix) ? prefix : capitalize(prefix);
+            })
+            .filter(Boolean);
+
+        if (productDerivedVendors.length > 0) {
+            return [...new Set(productDerivedVendors)];
+        }
+    }
+
+    return uniqueVendors;
+}
+
 function extractAffectedVendors(data, fallback = "N/A") {
     let vendorsArr = [];
     if (data?.affected?.cna_affected) {
@@ -1998,7 +2053,8 @@ async function fetchCveDetailsData(input, newsFromNewsHub = [], fileDate = null)
             kevDate: "-",
             knownRansomware: false,
             products: [],
-            vendors: "N/A"
+            vendors: "N/A",
+            vendorsList: []
         };
     }
 
@@ -2019,7 +2075,8 @@ async function fetchCveDetailsData(input, newsFromNewsHub = [], fileDate = null)
     const knownRansomware = kevInfo.ransomware_campaign_use || false;
     const products = parseProductsList(data.products);
 
-    const vendors = extractAffectedVendors(data);
+    const vendorsList = extractAffectedVendorsArray(data);
+    const vendors = vendorsList.length > 0 ? vendorsList.join(', ') : "N/A";
 
     const result = {
         id: input,
@@ -2032,7 +2089,8 @@ async function fetchCveDetailsData(input, newsFromNewsHub = [], fileDate = null)
         kevDate: kevDate,
         knownRansomware: knownRansomware,
         products: products,
-        vendors: vendors
+        vendors: vendors,
+        vendorsList: vendorsList
     };
     cveDetailsCache.set(input, { ...result, baseNews });
     return result;
@@ -2151,10 +2209,10 @@ async function renderDay(dayData) {
             if (details.isKev) stats.severities[sev].kev++;
             if (details.pocs && details.pocs.length > 0) stats.severities[sev].poc++;
             
-            if (details.vendors && details.vendors !== "N/A") {
-                  details.vendors.split(',').forEach(v => {
-                      if (v.trim()) stats.vendors.add(v.trim());
-                  });
+            if (Array.isArray(details.vendorsList)) {
+                details.vendorsList.forEach(v => {
+                    if (v.trim()) stats.vendors.add(v.trim());
+                });
             }
         } catch (e) {
             console.warn(`Failed to process ${cveId}`, e);
@@ -2295,9 +2353,7 @@ async function renderDay(dayData) {
         if (cardSev.includes('N/A') || cardSev === 'NONE') cardSev = 'UNKNOWN';
         if (!stats.severities[cardSev]) cardSev = 'UNKNOWN';
 
-        const cardVendors = (details.vendors && details.vendors !== "N/A")
-            ? details.vendors.split(',').map(v => v.trim()).filter(Boolean)
-            : [];
+        const cardVendors = Array.isArray(details.vendorsList) ? details.vendorsList : [];
 
         const formatNewsDate = (dStr) => dStr || "UNDEFINED";
 
