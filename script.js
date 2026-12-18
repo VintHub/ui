@@ -96,7 +96,14 @@ function sortCvssList(cvssList) {
 
 function getBestCvss(cvssList) {
     if (!cvssList || !Array.isArray(cvssList) || cvssList.length === 0) return {};
-    return sortCvssList(cvssList)[0].item;
+    const sorted = sortCvssList(cvssList);
+    const getScore = (item) => {
+        const raw = item?.score ?? item?.baseScore;
+        const num = typeof raw === 'number' ? raw : Number(raw);
+        return Number.isNaN(num) ? 0 : num;
+    };
+    const nonZero = sorted.find(({ item }) => getScore(item) > 0);
+    return (nonZero || sorted[0]).item;
 }
 
 function getCvssCalculatorUrl(vector, versionHint = "") {
@@ -1496,8 +1503,8 @@ async function startDetailsAnalysis() {
 
     const cvssList = Array.isArray(data.cvss) ? data.cvss : [];
     const sortedCvss = sortCvssList(cvssList);
-    const topCvssEntry = sortedCvss[0] || {};
-    const cvssObj = topCvssEntry.item || {};
+    const cvssObj = getBestCvss(cvssList);
+    const topCvssEntry = sortedCvss.find(({ item }) => item === cvssObj) || sortedCvss[0] || {};
     const detectedCvssVersion = topCvssEntry.ver?.label || cvssObj.version || "";
 
     const rawScore = cvssObj.score ?? cvssObj.baseScore;
