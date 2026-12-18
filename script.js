@@ -2139,41 +2139,113 @@ async function fetchNextAvailableDay() {
     return { date: foundDate, cves: dayCves };
 }
 
+function syncFilterPillStates(rowEl, activeValue, hasMatchesForValue) {
+    if (!rowEl) return;
+
+    rowEl.querySelectorAll('.filter-pill').forEach(btn => {
+        const val = btn.dataset.filterValue;
+        const isSelected = val === activeValue;
+        const isAvailable = val === 'ALL' || isSelected || hasMatchesForValue(val);
+
+        btn.dataset.active = isSelected ? 'true' : 'false';
+        btn.disabled = !isAvailable;
+        btn.setAttribute('aria-disabled', String(!isAvailable));
+
+        if (isSelected) {
+            btn.style.background = 'var(--brand-accent, #3b82f6)';
+            btn.style.color = '#ffffff';
+            btn.style.borderColor = 'var(--brand-accent, #3b82f6)';
+            btn.style.opacity = '1';
+            btn.style.cursor = 'pointer';
+            btn.style.pointerEvents = 'auto';
+        } else if (!isAvailable) {
+            btn.style.background = 'rgba(148, 163, 184, 0.08)';
+            btn.style.color = 'var(--text-muted, #94a3b8)';
+            btn.style.borderColor = 'rgba(148, 163, 184, 0.2)';
+            btn.style.opacity = '0.42';
+            btn.style.cursor = 'not-allowed';
+            btn.style.pointerEvents = 'none';
+        } else {
+            btn.style.background = 'rgba(148, 163, 184, 0.14)';
+            btn.style.color = 'var(--text-main)';
+            btn.style.borderColor = 'var(--border-color)';
+            btn.style.opacity = '1';
+            btn.style.cursor = 'pointer';
+            btn.style.pointerEvents = 'auto';
+        }
+    });
+}
+
 function applyDayFilters(safeDateId) {
     const container = document.getElementById(`day-cards-${safeDateId}`);
     if (!container) return;
 
     const activeSev = container.dataset.filterSev || 'ALL';
     const activeVendor = container.dataset.filterVendor || 'ALL';
+    const activeVendorLower = activeVendor.toLowerCase();
 
-    container.querySelectorAll('.news-card').forEach(card => {
-        const cardSev = card.dataset.severity || 'UNKNOWN';
-        const cardVendors = JSON.parse(card.dataset.vendors || '[]');
-        const matchesSev = activeSev === 'ALL' || cardSev === activeSev;
-        const activeVendorLower = activeVendor.toLowerCase();
-        const matchesVendor = activeVendor === 'ALL' || cardVendors.some(v => v.toLowerCase() === activeVendorLower);
-        card.style.display = (matchesSev && matchesVendor) ? '' : 'none';
+    const cards = Array.from(container.querySelectorAll('.news-card')).map(card => ({
+        card,
+        sev: card.dataset.severity || 'UNKNOWN',
+        vendors: JSON.parse(card.dataset.vendors || '[]').map(v => String(v).toLowerCase())
+    }));
+
+    let visibleCount = 0;
+    cards.forEach(({ card, sev, vendors }) => {
+        const matchesSev = activeSev === 'ALL' || sev === activeSev;
+        const matchesVendor = activeVendor === 'ALL' || vendors.includes(activeVendorLower);
+        const isVisible = matchesSev && matchesVendor;
+        card.style.display = isVisible ? '' : 'none';
+        if (isVisible) visibleCount++;
     });
+
+    let emptyEl = document.getElementById(`day-empty-${safeDateId}`);
+    if (visibleCount === 0 && cards.length > 0) {
+        if (!emptyEl) {
+            emptyEl = document.createElement('div');
+            emptyEl.id = `day-empty-${safeDateId}`;
+            emptyEl.style.cssText = 'padding: 1.5rem; text-align: center; color: var(--text-muted); border: 1px dashed var(--border-color); border-radius: 10px;';
+            emptyEl.innerText = 'No CVEs match this filter combination.';
+            container.appendChild(emptyEl);
+        }
+        emptyEl.style.display = 'block';
+    } else if (emptyEl) {
+        emptyEl.style.display = 'none';
+    }
+
+    const sevCounts = new Map();
+    const vendorCounts = new Map();
+
+    cards.forEach(({ sev, vendors }) => {
+        if (activeVendor === 'ALL' || vendors.includes(activeVendorLower)) {
+            sevCounts.set(sev, (sevCounts.get(sev) || 0) + 1);
+        }
+        if (activeSev === 'ALL' || sev === activeSev) {
+            vendors.forEach(v => vendorCounts.set(v, (vendorCounts.get(v) || 0) + 1));
+        }
+    });
+
+    syncFilterPillStates(
+        document.getElementById(`sev-filters-${safeDateId}`),
+        activeSev,
+        val => (sevCounts.get(val) || 0) > 0
+    );
+
+    syncFilterPillStates(
+        document.getElementById(`vendor-filters-${safeDateId}`),
+        activeVendor,
+        val => (vendorCounts.get(String(val).toLowerCase()) || 0) > 0
+    );
 }
 
 function setDayFilter(safeDateId, type, value, btnEl) {
+    if (btnEl?.disabled) return;
+
     const container = document.getElementById(`day-cards-${safeDateId}`);
     if (!container) return;
 
     if (type === 'sev') container.dataset.filterSev = value;
     if (type === 'vendor') container.dataset.filterVendor = value;
-
-    const rowId = type === 'sev' ? `sev-filters-${safeDateId}` : `vendor-filters-${safeDateId}`;
-    const rowEl = document.getElementById(rowId);
-    if (rowEl) {
-        rowEl.querySelectorAll('.filter-pill').forEach(btn => {
-            const isSelected = btn === btnEl;
-            btn.dataset.active = isSelected ? 'true' : 'false';
-            btn.style.background = isSelected ? 'var(--brand-accent, #3b82f6)' : 'rgba(148, 163, 184, 0.14)';
-            btn.style.color = isSelected ? '#ffffff' : 'var(--text-main)';
-            btn.style.borderColor = isSelected ? 'var(--brand-accent, #3b82f6)' : 'var(--border-color)';
-        });
-    }
 
     applyDayFilters(safeDateId);
 }
@@ -2302,17 +2374,18 @@ async function renderDay(dayData) {
     const inactivePillStyle = `${pillBaseStyle} background: rgba(148, 163, 184, 0.14); color: var(--text-main);`;
 
     const sevPillsHtml = [
-        `<button type="button" class="filter-pill" data-active="true" style="${activePillStyle}" onclick="setDayFilter('${safeDateId}', 'sev', 'ALL', this)">All</button>`,
+        `<button type="button" class="filter-pill" data-filter-value="ALL" data-active="true" style="${activePillStyle}" onclick="setDayFilter('${safeDateId}', 'sev', 'ALL', this)">All</button>`,
         ...presentSeverities.map(s =>
-            `<button type="button" class="filter-pill" data-active="false" style="${inactivePillStyle}" onclick="setDayFilter('${safeDateId}', 'sev', '${s.key}', this)">${s.label}</button>`
+            `<button type="button" class="filter-pill" data-filter-value="${s.key}" data-active="false" style="${inactivePillStyle}" onclick="setDayFilter('${safeDateId}', 'sev', '${s.key}', this)">${s.label}</button>`
         )
     ].join('');
 
     const vendorPillsHtml = [
-        `<button type="button" class="filter-pill" data-active="true" style="${activePillStyle}" onclick="setDayFilter('${safeDateId}', 'vendor', 'ALL', this)">All</button>`,
+        `<button type="button" class="filter-pill" data-filter-value="ALL" data-active="true" style="${activePillStyle}" onclick="setDayFilter('${safeDateId}', 'vendor', 'ALL', this)">All</button>`,
         ...vendorsArr.map(v => {
+            const escapedAttr = v.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
             const encoded = encodeURIComponent(v);
-            return `<button type="button" class="filter-pill" data-active="false" style="${inactivePillStyle}" onclick="setDayFilter('${safeDateId}', 'vendor', decodeURIComponent('${encoded}'), this)">${v}</button>`;
+            return `<button type="button" class="filter-pill" data-filter-value="${escapedAttr}" data-active="false" style="${inactivePillStyle}" onclick="setDayFilter('${safeDateId}', 'vendor', decodeURIComponent('${encoded}'), this)">${v}</button>`;
         })
     ].join('');
 
@@ -2499,7 +2572,7 @@ async function loadMore() {
         await renderDay(newDay);
         
         btn.disabled = false;
-        btn.innerText = "Load More ↓";
+        btn.innerText = "Load more days ↓";
         await updateStatus("Ready.", "status-text"); 
         
     } catch(e) {
