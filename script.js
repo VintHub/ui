@@ -387,6 +387,18 @@ async function tryResolveAltIdToCve(rawId) {
     }
 }
 
+// Runs worker over items with at most `limit` in flight
+async function runPool(items, limit, worker) {
+    let next = 0;
+    const run = async () => {
+        while (next < items.length) {
+            const i = next++;
+            await worker(items[i], i);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
+}
+
 async function startAnalysis() {
     const cveInputEl = document.getElementById('cveInput');
     if (!cveInputEl) return;
@@ -474,21 +486,29 @@ async function startAnalysis() {
     const uniqueCves = Array.from(cveAliasMap.keys());
     let processedCveCount = 0;
 
-    for (const cveId of uniqueCves) {
-        processedCveCount++;
-        const overallDone = stepCount + processedCveCount;
-        const overallTotal = stepCount + uniqueCves.length;
-        if (status) status.innerText = `Working... ${overallDone} out of ${overallTotal} done [${Math.round((overallDone / overallTotal) * 100)}%]`;
+    const baseRows = globalData.slice();
+    const cveRows = new Array(uniqueCves.length);
+    // Keeps rows in input order, whatever order the requests finish in
+    const addRow = (i, row) => {
+        cveRows[i] = row;
+        globalData = [...baseRows, ...cveRows.filter(Boolean)];
+    };
+
+    await runPool(uniqueCves, 6, async (cveId, index) => {
 
         const aliases = cveAliasMap.get(cveId);
         const sourceGhsa = Array.from(aliases.ghsa);
         const sourceEuvd = Array.from(aliases.euvd);
 
         const data = await fetchUnifiedCveData(cveId);
+        processedCveCount++;
+        const overallDone = stepCount + processedCveCount;
+        const overallTotal = stepCount + uniqueCves.length;
+        if (status) status.innerText = `Working... ${overallDone} out of ${overallTotal} done [${Math.round((overallDone / overallTotal) * 100)}%]`;
         const isRejected = data && (data.state === "REJECTED" || data.status === "REJECTED" || data.cveMetadata?.state === "REJECTED" || data.cveMetadata?.status === "REJECTED");
 
         if (!data || isRejected) {
-            globalData.push({
+            addRow(index, {
                 cveId,
                 sourceGhsa,
                 sourceEuvd,
@@ -510,7 +530,7 @@ async function startAnalysis() {
                 pocs: []
             });
             renderTable();
-            continue;
+            return;
         }
 
         const products = parseProductsList(data.products);
@@ -552,7 +572,7 @@ async function startAnalysis() {
         }
         const decision = getSSVCDecision(ssvcVec);
 
-        globalData.push({
+        addRow(index, {
             cveId,
             sourceGhsa,
             sourceEuvd,
@@ -572,7 +592,7 @@ async function startAnalysis() {
             pocs
         });
         renderTable();
-    }
+    });
 
     if (status) status.innerText = `Analysis complete. Vulnerabilities: ${globalData.length}`;
 }
@@ -2269,14 +2289,23 @@ async function renderDay(dayData) {
         vendors: new Set()
     };
 
-    for (let i = 0; i < cves.length; i++) {
-        const cveId = cves[i].id;
-        let percent = Math.round(((i + 1) / cves.length) * 100);
-        await updateStatus(`Processing info for ${cveId}... (${percent}%)`);
-        
+    const results = new Array(cves.length);
+    let done = 0;
+    await runPool(cves, 6, async ({ id: cveId, news, date: newsDate }, i) => {
         try {
-            const details = await fetchCveDetailsData(cveId, cves[i].news, cves[i].date);
+            results[i] = await fetchCveDetailsData(cveId, news, newsDate);
+        } catch (e) {
+            console.warn(`Failed to process ${cveId}`, e);
+        }
+        const percent = Math.round((++done / cves.length) * 100);
+        await updateStatus(`Processing info for ${cveId}... (${percent}%)`);
+    });
 
+    for (const details of results) {
+        if (!details) continue;
+        const cveId = details.id;
+
+        try {
             processedDetails.push(details);
 
             let sev = details.severity || 'UNKNOWN';
